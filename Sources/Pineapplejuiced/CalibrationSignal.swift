@@ -1,14 +1,14 @@
 import notify
 
 enum CalibrationSignal {
-    static let name = "com.apple.system.powersources.chargintofulloverride"
+    static let systemName = "com.apple.system.powersources.chargingtofulloverride"
 
-    enum Failure: Error {
+    enum Failure: Error, Equatable {
         case notify(status: UInt32)
         case unexpectedState(UInt64)
     }
 
-    static func isCalibrating() throws -> Bool {
+    static func isCalibrating(name: String = systemName) throws -> Bool {
         var token: Int32 = 0
         var status = notify_register_check(name, &token)
         guard status == NOTIFY_STATUS_OK else {

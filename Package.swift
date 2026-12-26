@@ -6,5 +6,6 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .executableTarget(name: "Pineapplejuiced", resources: [.process("Resources")]),
+        .testTarget(name: "PineapplejuicedTests", dependencies: ["Pineapplejuiced"]),
     ]
 )
