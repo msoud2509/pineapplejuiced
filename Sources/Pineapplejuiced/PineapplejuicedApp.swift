@@ -53,7 +53,7 @@ struct PopupContent: View {
 
                 if let lastChecked = status.lastChecked {
                     TimelineView(.periodic(from: lastChecked, by: 60)) { context in
-                        Text(lastCheckedText(lastChecked, now: context.date))
+                        Text("Checked \(lastCheckedText(lastChecked, now: context.date))")
                             .font(.caption)
                             .italic()
                             .foregroundStyle(.secondary)
@@ -69,7 +69,7 @@ struct PopupContent: View {
             }
         }
         .padding()
-        .frame(width: 340)
+        .frame(width: 380)
     }
 }
 
