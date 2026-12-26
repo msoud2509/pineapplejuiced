@@ -8,6 +8,12 @@ final class CalibrationStatus {
     private(set) var isCalibrating = false
     private(set) var lastChecked: Date?
 
+    /// The SF Symbol to show, or nil if there is no result yet.
+    var symbolName: String? {
+        guard lastChecked != nil else { return nil }
+        return isCalibrating ? "exclamationmark.triangle.fill" : "zzz"
+    }
+
     func check(readSignal: () throws -> Bool = { try CalibrationSignal.isCalibrating() }) {
         do { 
             isCalibrating = try readSignal()
@@ -41,9 +47,11 @@ struct PopupContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                if status.isCalibrating {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                if let symbolName = status.symbolName {
+                    Image(systemName: symbolName)
+                        .foregroundStyle(status.isCalibrating ? .red : .secondary)
+                        // use lastChecked as a value to trigger the bounce effect when it changes
+                        .symbolEffect(.bounce, value: status.lastChecked)
                         .accessibilityHidden(true)
                 }
                 Text(status.text)
@@ -73,7 +81,7 @@ struct PopupContent: View {
     }
 }
 
-private func lastCheckedText(_ date: Date, now: Date) -> String {
+func lastCheckedText(_ date: Date, now: Date) -> String {
     guard now.timeIntervalSince(date) >= 60 else { return "just now" }
     let formatter = RelativeDateTimeFormatter()
     return formatter.localizedString(for: date, relativeTo: now)
