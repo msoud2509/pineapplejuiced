@@ -2,3 +2,6 @@
 
 # swiftlang.swift-vscode extension will autogenerate a .vscode/ folder
 .vscode/
+
+# macOS Finder metadata
+.DS_Store
