@@ -1,0 +1,19 @@
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: swift test
+      - run: scripts/package.sh "${GITHUB_REF_NAME#v}" "$GITHUB_RUN_NUMBER"
+      - run: gh release create "$GITHUB_REF_NAME" .build/PineappleJuiced.zip --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

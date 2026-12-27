@@ -29,3 +29,13 @@ jobs:
           persist-credentials: false
       - run: swift --version
       - run: swift test
+
+  # Same script as release.yml, so packaging problems show up before a release.
+  package:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/package.sh
