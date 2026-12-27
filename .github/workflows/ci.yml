@@ -2,8 +2,14 @@ name: Tests
 
 on:
   pull_request:
+    paths-ignore: &ignored
+      - "**.md"
+      - LICENSE
+      - .gitignore
+      - ".sourcekit-lsp/**"
   push:
     branches: [main]
+    paths-ignore: *ignored
 
 permissions:
   contents: read
