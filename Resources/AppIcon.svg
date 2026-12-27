@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A7F8E"/><stop offset="1" stop-color="#123C55"/>
+    </linearGradient>
+    <linearGradient id="fruit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD54A"/><stop offset="1" stop-color="#F79A1E"/>
+    </linearGradient>
+    <clipPath id="body"><ellipse cx="9" cy="12.1" rx="5" ry="5.5"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#background)"/>
+  <g transform="translate(65 206) scale(34)">
+    <!-- Cord and plug -->
+    <path d="M12 16.2 C15 17.8 19.6 17.8 19.6 13.6 V11.5" fill="none" stroke="#F4F1E6" stroke-width="0.9"/>
+    <path d="M17.7 4.6 H18.8 V7.6 H17.7 Z M20.4 4.6 H21.5 V7.6 H20.4 Z" fill="#B9CBD0"/>
+    <path d="M16.9 7.4 H22.3 V9.2 A2.7 2.7 0 0 1 16.9 9.2 Z" fill="#F4F1E6"/>
+    <!-- Leaves -->
+    <path d="M9 0.4 L10.4 3.5 L13.2 1.7 L12.2 4.6 L14 4.9 L11 7.4 H7 L4 4.9 L5.8 4.6 L4.8 1.7 L7.6 3.5 Z" fill="#3FA34D"/>
+    <path d="M9 2.6 L10.1 5 L11.6 4.4 L10.6 7.4 H7.4 L6.4 4.4 L7.9 5 Z" fill="#7CCB5B"/>
+    <!-- Fruit -->
+    <ellipse cx="9" cy="12.1" rx="5" ry="5.5" fill="url(#fruit)"/>
+    <path clip-path="url(#body)" d="M2 8 L12 18 M4 6 L16 18 M6.6 4.6 L18 16 M0 10 L10 20 M16 8 L6 18 M14 6 L2 18 M11.4 4.6 L0 16 M18 10 L8 20" fill="none" stroke="#E07F12" stroke-width="0.28"/>
+    <!-- Bolt -->
+    <path d="M10.3 7.9 L6.4 12.7 H8.7 L7.7 16.4 L11.6 11.5 H9.3 Z" fill="#FFFDF2" stroke="#7A3B06" stroke-width="0.45" stroke-linejoin="round"/>
+  </g>
+</svg>
