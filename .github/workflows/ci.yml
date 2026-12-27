@@ -2,8 +2,15 @@ name: Tests
 
 on:
   pull_request:
+    # Skip runs that only change files that can't affect the build or tests.
+    paths-ignore: &ignored
+      - "**.md"
+      - LICENSE
+      - .gitignore
+      - ".sourcekit-lsp/**"
   push:
     branches: [main]
+    paths-ignore: *ignored
 
 permissions:
   contents: read
