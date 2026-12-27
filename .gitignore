@@ -2,3 +2,5 @@
 
 # swiftlang.swift-vscode extension will autogenerate a .vscode/ folder
 .vscode/
+
+.DS_Store
