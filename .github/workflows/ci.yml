@@ -4,6 +4,7 @@ on:
   pull_request:
     paths-ignore: &ignored
       - "**.md"
+      - "docs/**"
       - LICENSE
       - .gitignore
       - ".sourcekit-lsp/**"
