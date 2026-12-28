@@ -47,7 +47,8 @@ import Testing
         (true, nil, nil, .unsure(.nothingLogged)),
         (false, false, false, .notCalibrating(.agrees)),
         (false, nil, nil, .notCalibrating(.inconclusive)),
-        (false, true, true, .unsure(.onlyLogsAreOn)),
+        (false, true, true, .maybeCalibrating),
+        (false, nil, true, .unsure(.onlyLogsAreOn)),
         (false, false, true, .unsure(.onlyLogsAreOn)),
         // The override changed before the logs that were searched
         (true, true, nil, .calibrating(since: nil)),
@@ -112,6 +113,70 @@ import Testing
             readLogs: { Self.calibrationLogs }
         )
         #expect(status.result == .calibrating(since: Self.date))
+    }
+
+    /// The flag changing during a check shouldn't be missed.
+    @Test func checkDuringACheckRunsAfterIt() async {
+        let status = CalibrationStatus()
+        var flags = [false, true]
+        var logs = [Self.logs(gauging: false, override: false), Self.calibrationLogs]
+        await status.check(
+            readSignal: { flags.removeFirst() },
+            readLogs: {
+                if logs.count == 2 { await status.check() }
+                return logs.removeFirst()
+            }
+        )
+        #expect(status.isCalibrating)
+        #expect(flags.isEmpty)
+    }
+
+    private nonisolated static let idleLogs = logs(gauging: false, override: false)
+    private nonisolated static let otherLogs = logs(gauging: false, override: true)
+
+    @Test(arguments: [
+        // First flag and logs, then new flag, gauging, override, and whether the result still holds
+        (false, idleLogs, false, nil, nil, true),
+        (false, idleLogs, false, false, nil, true),
+        (false, idleLogs, true, nil, nil, false),
+        (false, idleLogs, false, true, true, false), // the flag is broken
+        (true, calibrationLogs, true, nil, nil, true),
+        (true, calibrationLogs, true, true, nil, true),
+        (true, calibrationLogs, false, nil, nil, false),
+        (true, calibrationLogs, true, false, nil, false),
+        (true, calibrationLogs, true, nil, false, false),
+        (true, otherLogs, true, false, nil, true),
+        (true, otherLogs, true, true, nil, false),
+        // Unsure, so always worth a full check
+        (true, logs(gauging: nil, override: nil), true, nil, nil, false),
+    ] as [(Bool, CalibrationLog.Summary, Bool, Bool?, Bool?, Bool)])
+    func confirmsResultFromNewLogs(
+        firstFlag: Bool, firstLogs: CalibrationLog.Summary,
+        flag: Bool, gauging: Bool?, override: Bool?, holds: Bool
+    ) async throws {
+        let status = CalibrationStatus()
+        await check(status, flag: firstFlag, logs: firstLogs)
+        let result = status.result
+        let firstChecked = try #require(status.lastChecked)
+
+        let confirmed = await status.confirmResult(
+            readSignal: { flag },
+            readLogs: { since in
+                #expect(since < firstChecked)
+                return Self.logs(gauging: gauging, override: override)
+            }
+        )
+        #expect(confirmed == holds)
+        #expect(status.result == result)
+    }
+
+    @Test func cannotConfirmWithoutAResultOrLogs() async {
+        let status = CalibrationStatus()
+        #expect(await !status.confirmResult(readSignal: { false }, readLogs: { _ in Self.idleLogs }))
+        await check(status, flag: false, logs: Self.idleLogs)
+        #expect(
+            await !status.confirmResult(readSignal: { false }, readLogs: { _ in throw LogsUnreadable() })
+        )
     }
 
     @Test func lastCheckedIsTheTimeOfTheCheck() async throws {

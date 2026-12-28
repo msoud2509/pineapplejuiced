@@ -1,0 +1,47 @@
+import Testing
+@testable import Pineapplejuiced
+
+@MainActor
+@Suite struct CalibrationMonitorTests {
+    typealias Result = CalibrationStatus.Result
+
+    @Test(arguments: [
+        (.notCalibrating(.agrees), 15),
+        (.otherFullCharge, 15),
+        (.calibrating(since: nil), 5),
+        (.unsure(.onlyFlagIsOn), 5),
+        (.failed("error"), 5),
+    ] as [(Result, Int)])
+    func checksMoreOftenUntilSettled(result: Result, minutes: Int) {
+        #expect(CalibrationMonitor.interval(after: result) == .seconds(minutes * 60))
+    }
+
+    @Test(arguments: [
+        // Result, last notification, expected notification
+        (.calibrating(since: nil), nil, .started),
+        (.calibrating(since: nil), .ended, .started),
+        (.calibrating(since: nil), .maybeStarted, .started),
+        (.calibrating(since: nil), .started, nil),
+        (.maybeCalibrating, nil, .maybeStarted),
+        (.maybeCalibrating, .ended, .maybeStarted),
+        (.maybeCalibrating, .maybeStarted, nil),
+        (.maybeCalibrating, .started, nil),
+        (.notCalibrating(.agrees), .started, .ended),
+        (.notCalibrating(.agrees), .maybeStarted, .ended),
+        (.notCalibrating(.agrees), .ended, nil),
+        (.notCalibrating(.agrees), nil, nil),
+        (.otherFullCharge, .started, .ended),
+        (.otherFullCharge, nil, nil),
+        // Uncertain results say nothing
+        (.checking(flagIsOn: false), .started, nil),
+        (.unsure(.onlyLogsAreOn), .started, nil),
+        (.unsure(.onlyLogsAreOn), nil, nil),
+        (.unsure(.onlyFlagIsOn), nil, nil),
+        (.failed("error"), .started, nil),
+    ] as [(Result, CalibrationNotifier.Event?, CalibrationNotifier.Event?)])
+    func notifiesOncePerChange(
+        result: Result, lastEvent: CalibrationNotifier.Event?, expected: CalibrationNotifier.Event?
+    ) {
+        #expect(CalibrationNotifier.event(for: result, lastEvent: lastEvent) == expected)
+    }
+}

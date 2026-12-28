@@ -63,7 +63,7 @@ struct StatusSection: View {
     private var symbolColor: Color {
         switch status.result {
         case .calibrating: .red
-        case .checking(flagIsOn: true), .otherFullCharge, .unsure: .orange
+        case .checking(flagIsOn: true), .maybeCalibrating, .otherFullCharge, .unsure: .orange
         default: .secondary
         }
     }
