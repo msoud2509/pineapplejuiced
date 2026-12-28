@@ -7,7 +7,9 @@
 A lightweight macOS app to check if battery is currently overriding charge limit to calibrate battery measurement.
 
 # App Installation Steps
-**Requires:** macOS 15 or later on Apple Silicon (M1 or newer)
+**Requires:** macOS 15 or later on Apple Silicon (M1 or newer), and an admin account
+
+Without an admin account, the app can't read the macOS logs that confirm a calibration, so it shows "Unsure if calibrating" instead.
 
 1. Go to the [latest release](https://github.com/msoud2509/pineapplejuiced/releases/latest)
 
