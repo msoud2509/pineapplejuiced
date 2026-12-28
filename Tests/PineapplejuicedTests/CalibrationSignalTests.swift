@@ -28,19 +28,19 @@ private final class FakeSignal {
     @Test(arguments: [(0, false), (1, true)] as [(UInt64, Bool)])
     func readsState(state: UInt64, expected: Bool) throws {
         let signal = try FakeSignal(state: state)
-        #expect(try CalibrationSignal.isCalibrating(name: signal.name) == expected)
+        #expect(try CalibrationSignal.isChargeLimitOverridden(name: signal.name) == expected)
     }
 
     @Test func unexpectedStateThrows() throws {
         let signal = try FakeSignal(state: 7)
         #expect(throws: CalibrationSignal.Failure.unexpectedState(7)) {
-            try CalibrationSignal.isCalibrating(name: signal.name)
+            try CalibrationSignal.isChargeLimitOverridden(name: signal.name)
         }
     }
 
-    /// Why a missing signal looks the same as "not calibrating".
-    @Test func signalThatWasNeverSetReadsAsNotCalibrating() throws {
+    /// Why a missing signal looks the same as "not overridden".
+    @Test func signalThatWasNeverSetReadsAsNotOverridden() throws {
         let name = "local.pineapplejuiced.test.\(UUID().uuidString)"
-        #expect(try !CalibrationSignal.isCalibrating(name: name))
+        #expect(try !CalibrationSignal.isChargeLimitOverridden(name: name))
     }
 }
