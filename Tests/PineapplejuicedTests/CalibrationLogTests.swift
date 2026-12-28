@@ -22,17 +22,20 @@ import Testing
     func macOSStillLogsTheMessage(source: Entry.Source) throws {
         let powerd = URL(filePath: "/System/Library/CoreServices/powerd.bundle/powerd")
         let binary = try Data(contentsOf: powerd, options: .mappedIfSafe)
-        #expect(binary.range(of: Data(source.rawValue.utf8)) != nil)
+        // The zero byte before it means the message starts this way, not just contains it.
+        #expect(source.messagePrefixes.contains { binary.range(of: Data("\0\($0)".utf8)) != nil })
     }
 
     @Test(arguments: Entry.Source.allCases, [("0", false), ("1", true)])
     func readsMessage(source: Entry.Source, value: (text: String, isOn: Bool)) throws {
-        let entry = try CalibrationLog.entry(message: source.rawValue + value.text, date: Self.at(0))
-        #expect(entry == Entry(date: Self.at(0), source: source, isOn: value.isOn))
+        for prefix in source.messagePrefixes {
+            let entry = try CalibrationLog.entry(message: prefix + value.text, date: Self.at(0))
+            #expect(entry == Entry(date: Self.at(0), source: source, isOn: value.isOn))
+        }
     }
 
     @Test func unexpectedMessageThrows() {
-        let message = Entry.Source.override.rawValue + "7"
+        let message = "chargeControl charge to full requested:7"
         #expect(throws: CalibrationLog.Failure.unexpectedMessage(message)) {
             try CalibrationLog.entry(message: message, date: .now)
         }

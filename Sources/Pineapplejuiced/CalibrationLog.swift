@@ -11,11 +11,30 @@ enum CalibrationLog {
     }
 
     struct Entry: Equatable, Sendable {
-        enum Source: String, CaseIterable, Sendable {
+        enum Source: CaseIterable, Sendable {
             /// Whether battery gauging wants a full charge. Repeated on most battery checks.
-            case gauging = "Charge To Full System Level Request:"
+            case gauging
             /// Whether the charge limit is overridden, for any reason. Logged when it changes.
-            case override = "chargeControl charge to full requested:"
+            case override
+
+            var category: String {
+                switch self {
+                case .gauging: "batterygauging"
+                case .override: "charging"
+                }
+            }
+
+            /// How the message starts, which depends on the macOS version. A 0 or 1 follows.
+            var messagePrefixes: [String] {
+                switch self {
+                case .gauging:
+                    [
+                        "Charge To Full System Level Request:", // macOS 27
+                        "Charge To Full Request:", // macOS 26
+                    ]
+                case .override: ["chargeControl charge to full requested:"]
+                }
+            }
         }
 
         let date: Date
@@ -47,15 +66,18 @@ enum CalibrationLog {
     @concurrent
     static func summary(since start: Date) async throws -> Summary {
         let store = try OSLogStore.local()
-        let predicate = NSPredicate(
-            format: """
-                process == "powerd" AND subsystem == "com.apple.powerd" AND (\
-                (category == "batterygauging" AND composedMessage BEGINSWITH %@) OR \
-                (category == "charging" AND composedMessage BEGINSWITH %@))
-                """,
-            Entry.Source.gauging.rawValue,
-            Entry.Source.override.rawValue
-        )
+        let messages = Entry.Source.allCases.flatMap { source in
+            source.messagePrefixes.map { prefix in
+                NSPredicate(
+                    format: "category == %@ AND composedMessage BEGINSWITH %@",
+                    source.category, prefix
+                )
+            }
+        }
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: #"process == "powerd" AND subsystem == "com.apple.powerd""#),
+            NSCompoundPredicate(orPredicateWithSubpredicates: messages),
+        ])
         let entries = try store
             .getEntries(at: store.position(date: start), matching: predicate)
             .filter { $0.date >= start }
@@ -65,10 +87,12 @@ enum CalibrationLog {
 
     static func entry(message: String, date: Date) throws -> Entry {
         for source in Entry.Source.allCases {
-            switch message {
-            case source.rawValue + "1": return Entry(date: date, source: source, isOn: true)
-            case source.rawValue + "0": return Entry(date: date, source: source, isOn: false)
-            default: continue
+            for prefix in source.messagePrefixes {
+                switch message {
+                case prefix + "1": return Entry(date: date, source: source, isOn: true)
+                case prefix + "0": return Entry(date: date, source: source, isOn: false)
+                default: continue
+                }
             }
         }
         throw Failure.unexpectedMessage(message)
