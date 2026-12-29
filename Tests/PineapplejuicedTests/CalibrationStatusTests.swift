@@ -140,6 +140,10 @@ import Testing
         (false, idleLogs, false, false, nil, true),
         (false, idleLogs, true, nil, nil, false),
         (false, idleLogs, false, true, true, false), // the flag is broken
+        // Inconclusive until the logs have an answer
+        (false, logs(gauging: nil, override: nil), false, nil, nil, true),
+        (false, logs(gauging: nil, override: nil), false, false, nil, false),
+        (false, logs(gauging: nil, override: nil), false, nil, false, false),
         (true, calibrationLogs, true, nil, nil, true),
         (true, calibrationLogs, true, true, nil, true),
         (true, calibrationLogs, false, nil, nil, false),
@@ -177,6 +181,13 @@ import Testing
         #expect(
             await !status.confirmResult(readSignal: { false }, readLogs: { _ in throw LogsUnreadable() })
         )
+    }
+
+    /// Once the logs work again, "couldn't be read" shouldn't stay.
+    @Test func unreadableLogsNeedAFullCheck() async {
+        let status = CalibrationStatus()
+        await status.check(readSignal: { false }, readLogs: { throw LogsUnreadable() })
+        #expect(await !status.confirmResult(readSignal: { false }, readLogs: { _ in Self.idleLogs }))
     }
 
     @Test func lastCheckedIsTheTimeOfTheCheck() async throws {

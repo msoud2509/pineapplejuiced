@@ -35,8 +35,10 @@ struct CalibrationNotifier {
     )
 
     var defaults = UserDefaults.standard
+    var send: (Event) async throws -> Void = Self.sendToMac
+
     /// Nil with `swift run`, since macOS only allows notifications from a packaged app.
-    private let center = Bundle.main.bundleIdentifier == nil
+    static let center = Bundle.main.bundleIdentifier == nil
         ? nil : UNUserNotificationCenter.current()
 
     /// What to notify about, or nil if nothing changed or the result isn't certain.
@@ -46,34 +48,40 @@ struct CalibrationNotifier {
         case .calibrating: lastEvent == .started ? nil : .started
         // The flag can turn off just before the logs do, so this says nothing after a sure start.
         case .maybeCalibrating: isOngoing ? nil : .maybeStarted
-        case .notCalibrating, .otherFullCharge: isOngoing ? .ended : nil
+        case .notCalibrating(.agrees), .otherFullCharge: isOngoing ? .ended : nil
+        // The logs didn't confirm the end, and the flag alone may be broken.
+        case .notCalibrating(.inconclusive), .notCalibrating(.unreadable): nil
         case .notChecked, .checking, .unsure, .failed: nil
         }
     }
 
     func requestPermission() async {
-        guard let center else { return }
+        guard let center = Self.center else { return }
         await NotificationPermission.request(from: center)
     }
 
     func update(for result: CalibrationStatus.Result) async {
         let lastEvent = defaults.string(forKey: Self.lastEventKey).flatMap(Event.init)
-        guard let center,
-              let event = Self.event(for: result, lastEvent: lastEvent)
-        else { return }
-
-        let content = UNMutableNotificationContent()
-        content.title = event.title
-        content.body = event.body
-        content.sound = .default
+        guard let event = Self.event(for: result, lastEvent: lastEvent) else { return }
         do {
-            // Sharing an identifier makes the end replace the start in Notification Center.
-            try await center.add(
-                UNNotificationRequest(identifier: "calibration", content: content, trigger: nil)
-            )
+            try await send(event)
             defaults.set(event.rawValue, forKey: Self.lastEventKey)
         } catch {
             Self.logger.error("Couldn't notify: \(error, privacy: .public)")
         }
+    }
+
+    private struct NotPackaged: Error {}
+
+    private static func sendToMac(_ event: Event) async throws {
+        guard let center else { throw NotPackaged() }
+        let content = UNMutableNotificationContent()
+        content.title = event.title
+        content.body = event.body
+        content.sound = .default
+        // Sharing an identifier makes the end replace the start in Notification Center.
+        try await center.add(
+            UNNotificationRequest(identifier: "calibration", content: content, trigger: nil)
+        )
     }
 }

@@ -149,13 +149,16 @@ final class CalibrationStatus {
 
     private func resultHolds(flagIsOn: Bool, newLogs: CalibrationLog.Summary) -> Bool {
         switch result {
-        case .notCalibrating:
+        case .notCalibrating(.agrees):
             !flagIsOn && newLogs.isOverridden != true
+        case .notCalibrating(.inconclusive):
+            // Only until the logs have an answer.
+            !flagIsOn && newLogs.isOverridden == nil && newLogs.isGauging != false
         case .calibrating:
             flagIsOn && newLogs.isOverridden != false && newLogs.isGauging != false
         case .otherFullCharge:
             flagIsOn && newLogs.isOverridden != false && newLogs.isGauging != true
-        case .notChecked, .checking, .maybeCalibrating, .unsure, .failed:
+        case .notCalibrating(.unreadable), .notChecked, .checking, .maybeCalibrating, .unsure, .failed:
             false
         }
     }

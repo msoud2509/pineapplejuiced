@@ -33,6 +33,10 @@ import Testing
         (.otherFullCharge, .started, .ended),
         (.otherFullCharge, nil, nil),
         // Uncertain results say nothing
+        (.notCalibrating(.unreadable), .maybeStarted, nil),
+        (.notCalibrating(.unreadable), .started, nil),
+        (.notCalibrating(.inconclusive), .maybeStarted, nil),
+        (.notCalibrating(.inconclusive), .started, nil),
         (.checking(flagIsOn: false), .started, nil),
         (.unsure(.onlyLogsAreOn), .started, nil),
         (.unsure(.onlyLogsAreOn), nil, nil),

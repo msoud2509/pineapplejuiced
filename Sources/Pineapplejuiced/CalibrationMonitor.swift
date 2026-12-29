@@ -37,7 +37,12 @@ struct CalibrationMonitor {
                 .map { _ in }
             for await _ in wakes { trigger.yield() }
         }()
-        async let notifications: Void = notifyOfChanges()
+        // One queue, so two updates can't overlap and notify twice.
+        let (updates, update) = AsyncStream.makeStream(
+            of: Void.self, bufferingPolicy: .bufferingNewest(1)
+        )
+        async let changes: Void = watchResult { update.yield() }
+        async let notifications: Void = notify(on: updates)
 
         var timer: Task<Void, any Error>?
         defer { timer?.cancel() }
@@ -45,6 +50,8 @@ struct CalibrationMonitor {
             if await !status.confirmResult() {
                 await status.check()
             }
+            // Even if nothing changed, in case the last notification couldn't be sent.
+            update.yield()
             timer?.cancel()
             let interval = Self.interval(after: status.result)
             timer = Task {
@@ -52,13 +59,17 @@ struct CalibrationMonitor {
                 trigger.yield()
             }
         }
-        _ = await (flag, wake, notifications)
+        _ = await (flag, wake, changes, notifications)
     }
 
-    private func notifyOfChanges() async {
+    private func watchResult(onChange: () -> Void) async {
+        for await _ in Observations({ status.result }) { onChange() }
+    }
+
+    private func notify(on updates: AsyncStream<Void>) async {
         await notifier.requestPermission()
-        for await result in Observations({ status.result }) {
-            await notifier.update(for: result)
+        for await _ in updates {
+            await notifier.update(for: status.result)
         }
     }
 }
