@@ -4,7 +4,7 @@
 
 </div>
 
-A lightweight macOS app to check if battery is currently overriding charge limit to calibrate battery measurement.
+A lightweight macOS app that checks in the background if the battery is overriding its charge limit to calibrate, and notifies you when a calibration starts and ends.
 
 # App Installation Steps
 **Requires:** macOS 26 or later on Apple Silicon (M1 or newer), and an admin account
@@ -21,10 +21,15 @@ Without an admin account, the app can't read the macOS logs that confirm a calib
 4. MacOS will not allow you to open it, must go to "System Settings" > "Privacy & Security", then click on "Open Anyway" for PineappleJuiced.
 ![Open Anyway button in Privacy & Security settings](docs/images/install-2-open-anyway.png)
 
+5. Allow notifications when asked, to be notified when a calibration starts and ends
+
 # Developer Usage
 ```shell
-# build and run application locally
+# build and run application locally (without notifications, which need the packaged app)
 swift run
+
+# build the packaged app: .build/PineappleJuiced.app
+scripts/package.sh
 
 # run tests
 swift test

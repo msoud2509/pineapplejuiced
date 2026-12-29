@@ -13,6 +13,11 @@ private final class FakeSignal {
         try #require(notify_set_state(token, state) == NOTIFY_STATUS_OK)
     }
 
+    func change(to state: UInt64) throws {
+        try #require(notify_set_state(token, state) == NOTIFY_STATUS_OK)
+        try #require(notify_post(name) == NOTIFY_STATUS_OK)
+    }
+
     deinit { notify_cancel(token) }
 }
 
@@ -35,6 +40,16 @@ private final class FakeSignal {
         let signal = try FakeSignal(state: 7)
         #expect(throws: CalibrationSignal.Failure.unexpectedState(7)) {
             try CalibrationSignal.isChargeLimitOverridden(name: signal.name)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func reportsChanges() async throws {
+        let signal = try FakeSignal(state: 0)
+        var changes = CalibrationSignal.changes(name: signal.name).makeAsyncIterator()
+        for state in [1, 0] as [UInt64] {
+            try signal.change(to: state)
+            try #require(await changes.next() != nil)
+            #expect(try CalibrationSignal.isChargeLimitOverridden(name: signal.name) == (state == 1))
         }
     }
 
