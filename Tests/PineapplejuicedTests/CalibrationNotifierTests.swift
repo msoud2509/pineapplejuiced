@@ -103,6 +103,24 @@ import Testing
         #expect(sent == [.started, .ended])
     }
 
+    /// Otherwise the user would never hear that it's still running, or about its real end.
+    @Test func resumeWhileSendingTheEndIsNotLost() async {
+        let paused = Self.logs(Self.start, isOn: true)
+            + [.init(date: Self.end, source: .gauging, isOn: false)]
+        history.add(Self.logs(Self.start, isOn: true), readAt: .now)
+        await update(.calibrating(since: Self.start))
+        let reopened = history
+        reopened.add(paused, readAt: .now)
+        await CalibrationNotifier(history: reopened) { notification in
+            #expect(notification == .ended)
+            reopened.add(
+                paused + [.init(date: Self.end + 60, source: .gauging, isOn: true)], readAt: .now
+            )
+        }.update(for: .otherFullCharge)
+        #expect(reopened.calibrations.map(\.end) == [nil])
+        #expect(reopened.calibrations.map(\.notified) == [nil])
+    }
+
     /// The next calibration shows that the last one is over, whatever the result is now.
     @Test func newerCalibrationConfirmsTheLastEnd() async {
         history.add(Self.logs(Self.start, isOn: true), readAt: .now)

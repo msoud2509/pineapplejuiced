@@ -175,6 +175,7 @@ final class CalibrationStatus {
             !flagIsOn && newLogs.isOverridden == nil && newLogs.isGauging != false
         case .calibrating(let since):
             flagIsOn && newLogs.isOverridden != false && newLogs.isGauging != false
+                && history.hasOngoing
                 // Otherwise it ended and another one started.
                 && (newLogs.calibratingSince == nil || newLogs.calibratingSince == since)
         case .otherFullCharge:

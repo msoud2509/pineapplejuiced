@@ -50,14 +50,17 @@ struct CalibrationNotifier {
             guard let notification = Self.notification(
                 for: calibration, isLatest: calibration.id == calibrations.last?.id, result: result
             ) else { continue }
+            // An end would only get old, so it isn't retried. Marking it first means that if the
+            // calibration resumes while this is being sent, that isn't overwritten.
+            let isEnd = notification.kind == .ended
+            if isEnd { history.markNotified(.ended, id: calibration.id) }
             do {
                 try await send(notification)
+                // A start is worth retrying while it's still calibrating.
+                if !isEnd { history.markNotified(notification.kind, id: calibration.id) }
             } catch {
                 Self.logger.error("Couldn't notify: \(error, privacy: .public)")
-                // A start is worth retrying while it's still calibrating. An end would only get old.
-                guard notification.kind == .ended else { continue }
             }
-            history.markNotified(notification.kind, id: calibration.id)
         }
     }
 

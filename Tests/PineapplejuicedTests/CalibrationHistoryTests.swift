@@ -70,6 +70,8 @@ import Testing
         (start + [gauging(5000, true), override(5000, true)], [Period(start: at(100))]),
         // Battery gauging paused, but the override stayed on
         (start + [gauging(200, false), gauging(500, true)], [Period(start: at(100))]),
+        // Even if it has been running for over a day
+        (start + [gauging(90_000, false), gauging(90_300, true)], [Period(start: at(100))]),
         (
             start + [gauging(200, false), gauging(500, true), gauging(900, false), override(901, false)],
             [Period(start: at(100), end: .logged(at(901)))]

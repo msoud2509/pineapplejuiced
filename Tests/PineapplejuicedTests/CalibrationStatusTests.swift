@@ -245,6 +245,18 @@ import Testing
         #expect(history.calibrations.map(\.start) == [Self.date, Self.date + 301])
     }
 
+    /// The latest logs still say it's calibrating, but the saved one is over.
+    @Test func savedEndNeedsAFullCheck() async {
+        await check(flag: true, logs: Self.calibrationLogs)
+        fake.readLogs = { _ in
+            CalibrationLog.Summary([
+                .init(date: Self.date + 200, source: .gauging, isOn: false),
+                .init(date: Self.date + 200_000, source: .gauging, isOn: true),
+            ])
+        }
+        #expect(await !status.confirmResult())
+    }
+
     @Test func failedReadIsSearchedAgain() async {
         fake.readLogs = { _ in throw LogsUnreadable() }
         await status.check()

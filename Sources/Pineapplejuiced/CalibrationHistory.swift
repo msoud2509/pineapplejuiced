@@ -50,9 +50,12 @@ final class CalibrationHistory {
     /// How long after battery gauging changes that the override changing is still the same event.
     /// Later, it can be macOS logging the same value again, such as after a restart.
     private static let overrideLogDelay: TimeInterval = 60
-    /// Anything that turns on this long after a calibration started is for another one.
-    /// Before that, it can be a pause, or macOS logging the override again after a restart.
+    /// If the override turns on this long after a calibration started, it's for another one.
+    /// Before that, it can be macOS logging it again after a restart.
     private static let maxDuration: TimeInterval = 24 * 60 * 60
+
+    /// If battery gauging asks again this long after it stopped, it's for another calibration.
+    private static let maxPause: TimeInterval = 24 * 60 * 60
 
     private let defaults: UserDefaults
     private var saved: Saved
@@ -69,6 +72,7 @@ final class CalibrationHistory {
     }
 
     var calibrations: [Calibration] { saved.calibrations }
+    var hasOngoing: Bool { ongoingIndex != nil }
     /// When the logs were last read successfully.
     var lastRead: Date? { saved.lastRead }
 
@@ -175,8 +179,8 @@ final class CalibrationHistory {
             switch (entry.source, entry.isOn) {
             case (.gauging, true):
                 isGauging = true
-                if let last, !isOngoing, paused != nil,
-                   entry.date.timeIntervalSince(found[last].calibration.knownSince) <= maxDuration {
+                if let last, !isOngoing, let paused,
+                   entry.date.timeIntervalSince(paused) <= maxPause {
                     found[last].calibration.end = nil
                     found[last].resumed = entry.date
                     isOverridden = true
