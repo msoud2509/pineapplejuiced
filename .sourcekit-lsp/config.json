@@ -1,5 +1,6 @@
 {
   "swiftPM": {
+    "buildSystem": "swiftbuild",
     "swiftCompilerFlags": ["-F", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks"]
   }
 }
