@@ -4,6 +4,7 @@ import SwiftUI
 struct PineapplejuicedApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     private let monitor: CalibrationMonitor
+    private let updater = AppUpdater()
 
     init() {
         let monitor = Self.makeMonitor()
@@ -22,7 +23,7 @@ struct PineapplejuicedApp: App {
         @Bindable var icon = appDelegate.icon
         // Without `isInserted`, macOS quits the app when its icon is removed from the menu bar.
         MenuBarExtra(isInserted: $icon.isShown) {
-            PopupContent(monitor: monitor, icon: icon)
+            PopupContent(monitor: monitor, icon: icon, updater: updater)
         } label: {
             Image(nsImage: .pineapple)
         }
