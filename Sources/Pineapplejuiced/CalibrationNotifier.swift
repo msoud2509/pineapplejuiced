@@ -52,11 +52,8 @@ struct CalibrationNotifier {
     }
 
     func requestPermission() async {
-        do {
-            _ = try await center?.requestAuthorization(options: [.alert, .sound])
-        } catch {
-            Self.logger.error("Couldn't ask to send notifications: \(error, privacy: .public)")
-        }
+        guard let center else { return }
+        await NotificationPermission.request(from: center)
     }
 
     func update(for result: CalibrationStatus.Result) async {

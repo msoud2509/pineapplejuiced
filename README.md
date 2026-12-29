@@ -23,8 +23,6 @@ Without an admin account, the app can't read the macOS logs that confirm a calib
 
 5. Allow notifications when asked, to be told when a calibration starts and ends
 
-6. (Optional) To keep checking after a restart, go to "System Settings" > "General" > "Login Items", click "+" and add PineappleJuiced
-
 # Developer Usage
 ```shell
 # build and run application locally (without notifications, which need the packaged app)

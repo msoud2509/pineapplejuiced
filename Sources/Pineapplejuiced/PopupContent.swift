@@ -3,16 +3,23 @@ import SwiftUI
 /// Menu bar view for the application
 struct PopupContent: View {
     let status: CalibrationStatus
+    let icon: MenuBarIcon
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             StatusSection(status: status)
             HStack {
-                Button("Check Calibration") {
+                Button("Check Now") {
                     Task { await status.check() }
                 }
                 .disabled(status.isChecking)
                 Spacer()
+                Button("Hide from Menu Bar") {
+                    // Removing the icon doesn't close this popup, which is the key window.
+                    NSApplication.shared.keyWindow?.close()
+                    icon.isShown = false
+                }
+                    .help("Keeps checking in the background. Open PineappleJuiced again to bring the icon back.")
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
             }
@@ -38,17 +45,6 @@ struct StatusSection: View {
                 }
                 Text(status.text)
                     .font(.headline)
-
-                Spacer()
-
-                if let lastChecked = status.lastChecked {
-                    TimelineView(.periodic(from: lastChecked, by: 60)) { context in
-                        Text("Checked \(lastCheckedText(lastChecked, now: context.date))")
-                            .font(.caption)
-                            .italic()
-                            .foregroundStyle(.secondary)
-                    }
-                }
             }
 
             if let detail = status.detail {
@@ -67,10 +63,4 @@ struct StatusSection: View {
         default: .secondary
         }
     }
-}
-
-func lastCheckedText(_ date: Date, now: Date) -> String {
-    guard now.timeIntervalSince(date) >= 60 else { return "just now" }
-    let formatter = RelativeDateTimeFormatter()
-    return formatter.localizedString(for: date, relativeTo: now)
 }
