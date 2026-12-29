@@ -9,7 +9,7 @@ import Testing
 
     private let suiteName = "local.pineapplejuiced.test.\(UUID().uuidString)"
     private let defaults: UserDefaults
-    private var sent: [CalibrationEvent.Kind] = []
+    private var sent: [CalibrationNotification.Kind] = []
     private var isAllowed = true
 
     init() throws {
@@ -21,9 +21,9 @@ import Testing
     /// A new notifier each time, as if the app was reopened.
     private func update(_ results: CalibrationStatus.Result...) async {
         for result in results {
-            await CalibrationNotifier(defaults: defaults) { [self] event in
+            await CalibrationNotifier(defaults: defaults) { [self] notification in
                 guard isAllowed else { throw NotAllowed() }
-                sent.append(event.kind)
+                sent.append(notification.kind)
             }.update(for: result)
         }
     }
@@ -39,8 +39,8 @@ import Testing
     @Test(arguments: [
         (.calibrating(since: nil), .started),
         (.maybeCalibrating, .maybeStarted),
-    ] as [(CalibrationStatus.Result, CalibrationEvent.Kind)])
-    func startIsRetriedUntilSent(result: CalibrationStatus.Result, kind: CalibrationEvent.Kind) async {
+    ] as [(CalibrationStatus.Result, CalibrationNotification.Kind)])
+    func startIsRetriedUntilSent(result: CalibrationStatus.Result, kind: CalibrationNotification.Kind) async {
         isAllowed = false
         await update(result, result, result)
         #expect(sent.isEmpty)

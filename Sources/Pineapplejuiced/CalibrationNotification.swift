@@ -1,14 +1,14 @@
 import Foundation
 
 /// Something to notify the user about, and how to word it.
-enum CalibrationEvent: Equatable {
+enum CalibrationNotification: Equatable {
     /// Only the logs show a calibration, so the flag may be broken.
     case maybeStarted
     /// `since` is nil if the start wasn't logged.
     case started(since: Date?)
     case ended
 
-    /// Which event it was, without its details, to remember what was last notified.
+    /// Which notification it was, without its details, to remember what was last notified.
     enum Kind: String {
         case maybeStarted
         case started
@@ -44,6 +44,12 @@ enum CalibrationEvent: Equatable {
                 title: "Battery calibration started earlier",
                 body: "macOS has been overriding your charge limit to calibrate the battery since "
                     + "\(since.formatted(.dateTime.month().day().hour().minute()))."
+            )
+        // It may have just started or be hours in, so this doesn't say which.
+        case .started(since: nil):
+            Message(
+                title: "Battery is calibrating",
+                body: "macOS is overriding your charge limit to calibrate the battery."
             )
         case .started:
             Message(

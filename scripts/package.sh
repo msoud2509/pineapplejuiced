@@ -16,6 +16,18 @@ if [[ "${1:-}" == --debug ]]; then
   shift
 fi
 
+usage() {
+  echo "Usage: scripts/package.sh [version] [build-number]" >&2
+  echo "       scripts/package.sh --debug" >&2
+  exit 64
+}
+if [[ "$configuration" == debug && $# -gt 0 ]] || (( $# > 2 )); then
+  usage
+fi
+for arg in "$@"; do
+  if [[ "$arg" == -* ]]; then usage; fi
+done
+
 version="${1:-}"
 build_number="${2:-}"
 app=".build/$name.app"

@@ -40,3 +40,4 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/package.sh
+      - run: scripts/package.sh --debug

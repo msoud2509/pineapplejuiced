@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Pineapplejuiced
 
-@Suite struct CalibrationEventTests {
+@Suite struct CalibrationNotificationTests {
     private static let start = Date(timeIntervalSinceReferenceDate: 0)
 
     @Test(arguments: [
@@ -12,20 +12,20 @@ import Testing
         (8 * 60 * 60, "Battery calibration started earlier"),
     ] as [(TimeInterval, String)])
     func lateStartIsWordedAsEarlier(delay: TimeInterval, title: String) {
-        let message = CalibrationEvent.started(since: Self.start)
+        let message = CalibrationNotification.started(since: Self.start)
             .message(sentAt: Self.start + delay)
         #expect(message.title == title)
     }
 
     @Test func lateStartSaysWhenItStarted() {
-        let message = CalibrationEvent.started(since: Self.start)
-            .message(sentAt: Self.start + CalibrationEvent.lateAfter)
+        let message = CalibrationNotification.started(since: Self.start)
+            .message(sentAt: Self.start + CalibrationNotification.lateAfter)
         let time = Self.start.formatted(.dateTime.month().day().hour().minute())
         #expect(message.body.contains(time))
     }
 
-    @Test func unknownStartIsNotCalledEarlier() {
-        let message = CalibrationEvent.started(since: nil).message(sentAt: Self.start)
-        #expect(message.title == "Battery calibration started")
+    @Test func unknownStartDoesNotSayWhenItStarted() {
+        let message = CalibrationNotification.started(since: nil).message(sentAt: Self.start)
+        #expect(message.title == "Battery is calibrating")
     }
 }

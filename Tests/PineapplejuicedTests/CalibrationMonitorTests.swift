@@ -42,10 +42,10 @@ import Testing
         (.unsure(.onlyLogsAreOn), nil, nil),
         (.unsure(.onlyFlagIsOn), nil, nil),
         (.failed("error"), .started, nil),
-    ] as [(Result, CalibrationEvent.Kind?, CalibrationEvent?)])
+    ] as [(Result, CalibrationNotification.Kind?, CalibrationNotification?)])
     func notifiesOncePerChange(
-        result: Result, last: CalibrationEvent.Kind?, expected: CalibrationEvent?
+        result: Result, last: CalibrationNotification.Kind?, expected: CalibrationNotification?
     ) {
-        #expect(CalibrationNotifier.event(for: result, last: last) == expected)
+        #expect(CalibrationNotifier.notification(for: result, last: last) == expected)
     }
 }

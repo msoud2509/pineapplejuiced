@@ -16,7 +16,7 @@ final class FakeCalibration {
     }()
 
     private let delay: Duration
-    private let send: (CalibrationEvent) async throws -> Void
+    private let send: (CalibrationNotification) async throws -> Void
     private let flagChanges: AsyncStream<Void>
     private let flagChanged: AsyncStream<Void>.Continuation
     private var isOn = false
@@ -24,7 +24,7 @@ final class FakeCalibration {
 
     init(
         delay: Duration = .seconds(5),
-        send: @escaping (CalibrationEvent) async throws -> Void = {
+        send: @escaping (CalibrationNotification) async throws -> Void = {
             try await CalibrationNotifier.sendToMac($0)
         }
     ) {
@@ -52,10 +52,10 @@ final class FakeCalibration {
     }
 
     private var notifier: CalibrationNotifier {
-        CalibrationNotifier(defaults: Self.defaults) { event in
-            try await self.send(event)
+        CalibrationNotifier(defaults: Self.defaults) { notification in
+            try await self.send(notification)
             // Waiting for this leaves time to answer the permission prompt.
-            if event.kind == .started { self.change(to: false) }
+            if notification.kind == .started { self.change(to: false) }
         }
     }
 
