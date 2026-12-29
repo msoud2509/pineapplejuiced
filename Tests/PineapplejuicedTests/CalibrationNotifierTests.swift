@@ -2,86 +2,90 @@ import Foundation
 import Testing
 @testable import Pineapplejuiced
 
-/// Sends to a list instead of the Mac, and forgets what was sent after each test.
 @MainActor
 @Suite final class CalibrationNotifierTests {
+    typealias Result = CalibrationStatus.Result
+
     private struct NotAllowed: Error {}
 
-    private let suiteName = "local.pineapplejuiced.test.\(UUID().uuidString)"
-    private let defaults: UserDefaults
-    private var sent: [CalibrationNotification.Kind] = []
+    private let test = TestDefaults()
+    private var sent: [CalibrationNotification] = []
     private var isAllowed = true
+    /// Sends to a list instead of the Mac.
+    private lazy var notifier = makeNotifier()
 
-    init() throws {
-        defaults = try #require(UserDefaults(suiteName: suiteName))
-    }
-
-    deinit { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
-
-    /// A new notifier each time, as if the app was reopened.
-    private func update(_ results: CalibrationStatus.Result...) async {
-        for result in results {
-            await CalibrationNotifier(defaults: defaults) { [self] notification in
-                guard isAllowed else { throw NotAllowed() }
-                sent.append(notification.kind)
-            }.update(for: result)
+    /// A new one has only what was saved, as if the app was reopened.
+    private func makeNotifier() -> CalibrationNotifier {
+        CalibrationNotifier(defaults: test.defaults) { @MainActor [unowned self] notification in
+            guard isAllowed else { throw NotAllowed() }
+            sent.append(notification)
         }
     }
 
-    @Test func notifiesOfStartAndEndOnce() async {
-        await update(
-            .notCalibrating(.agrees), .calibrating(since: nil), .calibrating(since: nil),
-            .notCalibrating(.agrees), .notCalibrating(.agrees)
-        )
-        #expect(sent == [.started, .ended])
+    private func update(_ results: Result..., lastStart: Date? = nil) async {
+        for result in results { await notifier.update(for: result, lastStart: lastStart) }
     }
 
     @Test(arguments: [
-        (.calibrating(since: nil), .started),
-        (.maybeCalibrating, .maybeStarted),
-    ] as [(CalibrationStatus.Result, CalibrationNotification.Kind)])
-    func startIsRetriedUntilSent(result: CalibrationStatus.Result, kind: CalibrationNotification.Kind) async {
-        isAllowed = false
-        await update(result, result, result)
-        #expect(sent.isEmpty)
-        isAllowed = true
-        await update(result, result)
-        #expect(sent == [kind])
+        .notCalibrating(.agrees), .notCalibrating(.inconclusive), .notCalibrating(.unreadable),
+        .otherFullCharge,
+    ] as [Result])
+    func notifiesOfStartAndEndOnce(end: Result) async {
+        await update(end, .calibrating(since: nil), .calibrating(since: nil), end, end)
+        #expect(sent == [.started(since: nil), .ended])
     }
 
-    @Test func startIsNotSentAfterItEnded() async {
-        isAllowed = false
-        await update(.calibrating(since: nil), .notCalibrating(.agrees))
-        isAllowed = true
-        await update(.notCalibrating(.agrees))
-        #expect(sent.isEmpty)
+    @Test(arguments: [
+        .notChecked, .checking(flagIsOn: false), .unsure(.onlyFlagIsOn), .unsure(.onlyLogsAreOn),
+        .failed("error"),
+    ] as [Result])
+    func unclearResultChangesNothing(result: Result) async {
+        await update(result, .calibrating(since: nil), result, .calibrating(since: nil))
+        #expect(sent == [.started(since: nil)])
     }
 
-    /// An old "ended" shouldn't show up days later.
-    @Test func blockedEndIsNotRetried() async {
+    @Test func startIsRetriedUntilSent() async {
+        isAllowed = false
         await update(.calibrating(since: nil))
-        isAllowed = false
-        await update(.notCalibrating(.agrees))
         isAllowed = true
-        await update(.notCalibrating(.agrees))
-        #expect(sent == [.started])
+        await update(.calibrating(since: nil), .calibrating(since: nil))
+        #expect(sent == [.started(since: nil)])
     }
 
-    @Test func blockedEndDoesNotHideTheNextStart() async {
+    @Test func endIsNotSentIfTheStartWasNot() async {
+        isAllowed = false
         await update(.calibrating(since: nil))
-        isAllowed = false
-        await update(.notCalibrating(.agrees))
         isAllowed = true
-        await update(.calibrating(since: nil), .notCalibrating(.agrees))
-        #expect(sent == [.started, .started, .ended])
+        await update(.notCalibrating(.agrees))
+        #expect(sent.isEmpty)
     }
 
-    /// With a broken flag, one failed log read shouldn't end and restart a calibration.
-    @Test(arguments: [.unreadable, .inconclusive] as [CalibrationStatus.LogSupport])
-    func onlyConfirmedEndIsSent(support: CalibrationStatus.LogSupport) async {
-        await update(.maybeCalibrating, .notCalibrating(support), .maybeCalibrating)
-        #expect(sent == [.maybeStarted])
-        await update(.notCalibrating(support), .notCalibrating(.agrees))
-        #expect(sent == [.maybeStarted, .ended])
+    @Test func missedCalibrationIsSentOnceEvenAfterReopening() async {
+        let start = Date.now - 60 * 60
+        await update(.notCalibrating(.agrees), .notCalibrating(.agrees), lastStart: start)
+        notifier = makeNotifier()
+        await update(.notCalibrating(.agrees), lastStart: start)
+        #expect(sent == [.missed(start: start)])
+
+        let next = Date.now + 60
+        await update(.notCalibrating(.agrees), lastStart: next)
+        #expect(sent == [.missed(start: start), .missed(start: next)])
+    }
+
+    @Test func calibrationThatWasNotifiedIsNotMissed() async {
+        let start = Date.now - 60 * 60
+        await update(.calibrating(since: start), .notCalibrating(.agrees), lastStart: start)
+        notifier = makeNotifier()
+        await update(.notCalibrating(.agrees), lastStart: start)
+        #expect(sent == [.started(since: start), .ended])
+    }
+
+    @Test func missedCalibrationIsRetriedUntilSent() async {
+        let start = Date.now - 60 * 60
+        isAllowed = false
+        await update(.notCalibrating(.agrees), lastStart: start)
+        isAllowed = true
+        await update(.notCalibrating(.agrees), lastStart: start)
+        #expect(sent == [.missed(start: start)])
     }
 }

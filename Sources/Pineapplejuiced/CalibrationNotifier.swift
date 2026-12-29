@@ -1,38 +1,40 @@
 import OSLog
 import UserNotifications
 
-/// Sends a Mac notification when a calibration starts and when it ends.
+/// Sends a Mac notification when a calibration starts, when it ends, or if it was missed.
 @MainActor
-struct CalibrationNotifier {
-    /// Saved, so reopening the app during a calibration doesn't notify again.
-    /// Earlier versions already saved this name, so it stays the same.
-    private static let lastNotifiedKey = "lastNotifiedCalibrationEvent"
+final class CalibrationNotifier {
+    private enum Failure: Error {
+        case notPackaged
+        case notAllowed
+    }
 
-    private static let logger = Logger(
-        subsystem: "io.github.msoud2509.pineapplejuiced", category: "CalibrationNotifier"
-    )
-
-    var defaults = UserDefaults.standard
-    var send: (CalibrationNotification) async throws -> Void = { try await Self.sendToMac($0) }
+    private static let logger = Logger(category: "CalibrationNotifier")
 
     /// Nil with `swift run`, since macOS only allows notifications from a packaged app.
     static let center = Bundle.main.bundleIdentifier == nil
         ? nil : UNUserNotificationCenter.current()
 
-    /// What to notify about, or nil if nothing changed or the result isn't certain.
-    static func notification(
-        for result: CalibrationStatus.Result, last: CalibrationNotification.Kind?
-    ) -> CalibrationNotification? {
-        let isOngoing = last == .started || last == .maybeStarted
-        return switch result {
-        case .calibrating(let since): last == .started ? nil : .started(since: since)
-        // The flag can turn off just before the logs do, so this says nothing after a sure start.
-        case .maybeCalibrating: isOngoing ? nil : .maybeStarted
-        case .notCalibrating(.agrees), .otherFullCharge: isOngoing ? .ended : nil
-        // The logs didn't confirm the end, and the flag alone may be broken.
-        case .notCalibrating(.inconclusive), .notCalibrating(.unreadable): nil
-        case .notChecked, .checking, .unsure, .failed: nil
-        }
+    private static let reportedUntilKey = "calibrationsReportedUntil"
+
+    private let defaults: UserDefaults
+    private let send: (CalibrationNotification) async throws -> Void
+    /// Whether the user was told about a calibration, but not yet about its end.
+    private var hasNotifiedStart = false
+
+    /// Calibrations that started before this were already reported. Saved, so that reopening the
+    /// app doesn't report them again.
+    private var reportedUntil: Date {
+        get { defaults.object(forKey: Self.reportedUntilKey) as? Date ?? .distantPast }
+        set { defaults.set(newValue, forKey: Self.reportedUntilKey) }
+    }
+
+    init(
+        defaults: UserDefaults = .standard,
+        send: @escaping (CalibrationNotification) async throws -> Void = sendToMac
+    ) {
+        self.defaults = defaults
+        self.send = send
     }
 
     func requestPermission() async {
@@ -40,23 +42,34 @@ struct CalibrationNotifier {
         await NotificationPermission.request(from: center)
     }
 
-    func update(for result: CalibrationStatus.Result) async {
-        let last = defaults.string(forKey: Self.lastNotifiedKey).flatMap(CalibrationNotification.Kind.init)
-        guard let notification = Self.notification(for: result, last: last) else { return }
-        do {
-            try await send(notification)
-        } catch {
-            Self.logger.error("Couldn't notify: \(error, privacy: .public)")
-            // A start is worth retrying while it's still calibrating. An end would only get old,
-            // and hide the next start until it was sent.
-            guard notification == .ended else { return }
+    /// Notifies if a calibration started, ended, or was missed. Unclear results change nothing.
+    /// `lastStart` is when the latest logged calibration started, even if it's over.
+    func update(for result: CalibrationStatus.Result, lastStart: Date?) async {
+        switch result {
+        case .calibrating(let since) where !hasNotifiedStart:
+            // Set before sending, so a check that finishes meanwhile doesn't notify twice.
+            hasNotifiedStart = true
+            // If it couldn't be sent, the next check tries again.
+            hasNotifiedStart = await trySending(.started(since: since))
+        case .notCalibrating where hasNotifiedStart, .otherFullCharge where hasNotifiedStart:
+            hasNotifiedStart = false
+            if await trySending(.ended) { reportedUntil = .now }
+        case .notCalibrating, .otherFullCharge:
+            guard let lastStart, lastStart > reportedUntil else { return }
+            if await trySending(.missed(start: lastStart)) { reportedUntil = .now }
+        case .calibrating, .notChecked, .checking, .unsure, .failed:
+            break
         }
-        defaults.set(notification.kind.rawValue, forKey: Self.lastNotifiedKey)
     }
 
-    private enum Failure: Error {
-        case notPackaged
-        case notAllowed
+    private func trySending(_ notification: CalibrationNotification) async -> Bool {
+        do {
+            try await send(notification)
+            return true
+        } catch {
+            Self.logger.error("Couldn't notify: \(error, privacy: .public)")
+            return false
+        }
     }
 
     static func sendToMac(_ notification: CalibrationNotification) async throws {
@@ -66,15 +79,13 @@ struct CalibrationNotifier {
         case .denied, .notDetermined: throw Failure.notAllowed
         default: break
         }
-        let message = notification.message(sentAt: .now)
         let content = UNMutableNotificationContent()
-        content.title = message.title
-        content.body = message.body
+        content.title = notification.title
+        content.body = notification.body
         content.sound = .default
-        content.threadIdentifier = "calibration"
-        // Otherwise an old "started" would stay in Notification Center after the "ended".
-        center.removeAllDeliveredNotifications()
-        // A reused identifier can update an old notification without showing the new one.
+        // Otherwise an old "calibrating" would stay in Notification Center after the "ended".
+        let old = await center.deliveredNotifications().map(\.request.identifier)
+        center.removeDeliveredNotifications(withIdentifiers: old)
         try await center.add(
             UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         )

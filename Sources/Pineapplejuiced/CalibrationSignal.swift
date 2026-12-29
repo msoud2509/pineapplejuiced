@@ -1,6 +1,5 @@
 import Foundation
 import notify
-import OSLog
 
 /// Stateless utility to read the flag macOS sets while the charge limit is overridden.
 /// The flag doesn't say why, so it doesn't prove a calibration (see CalibrationLog.swift).
@@ -17,26 +16,6 @@ enum CalibrationSignal {
             case .unexpectedState(let state): "macOS returned an unexpected value (\(state))."
             }
         }
-    }
-
-    /// Yields whenever macOS says the flag changed, until the stream is cancelled.
-    /// Changes that arrive before the last one was handled are combined.
-    static func changes(name: String = systemName) -> AsyncStream<Void> {
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: Void.self, bufferingPolicy: .bufferingNewest(1)
-        )
-        var token: Int32 = 0
-        let status = notify_register_dispatch(name, &token, .global(qos: .utility)) { _ in
-            continuation.yield()
-        }
-        guard status == NOTIFY_STATUS_OK else {
-            Logger(subsystem: "io.github.msoud2509.pineapplejuiced", category: "CalibrationSignal")
-                .error("Couldn't listen for flag changes: \(status)")
-            continuation.finish()
-            return stream
-        }
-        continuation.onTermination = { [token] _ in notify_cancel(token) }
-        return stream
     }
 
     static func isChargeLimitOverridden(name: String = systemName) throws -> Bool {

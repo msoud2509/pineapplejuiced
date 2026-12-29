@@ -2,24 +2,24 @@ import SwiftUI
 
 /// Menu bar view for the application
 struct PopupContent: View {
-    let status: CalibrationStatus
+    let monitor: CalibrationMonitor
     let icon: MenuBarIcon
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            StatusSection(status: status)
+            StatusSection(status: monitor.status)
             HStack {
                 Button("Check Now") {
-                    Task { await status.check() }
+                    Task { await monitor.check() }
                 }
-                .disabled(status.isChecking)
+                .disabled(monitor.status.isChecking)
                 Spacer()
                 Button("Hide from Menu Bar") {
                     // Removing the icon doesn't close this popup, which is the key window.
                     NSApplication.shared.keyWindow?.close()
                     icon.isShown = false
                 }
-                    .help("Keeps checking in the background. Open PineappleJuiced again to bring the icon back.")
+                .help("Keeps checking in the background. Open PineappleJuiced again to bring the icon back.")
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
             }
@@ -38,7 +38,7 @@ struct StatusSection: View {
             HStack {
                 if let symbolName = status.symbolName {
                     Image(systemName: symbolName)
-                        .foregroundStyle(symbolColor)
+                        .foregroundStyle(status.symbolColor)
                         // use lastChecked as a value to trigger the bounce effect when it changes
                         .symbolEffect(.bounce, value: status.lastChecked)
                         .accessibilityHidden(true)
@@ -53,14 +53,6 @@ struct StatusSection: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }
-    }
-
-    private var symbolColor: Color {
-        switch status.result {
-        case .calibrating: .red
-        case .checking(flagIsOn: true), .maybeCalibrating, .otherFullCharge, .unsure: .orange
-        default: .secondary
         }
     }
 }

@@ -31,7 +31,7 @@ swift run
 # build the packaged app: .build/PineappleJuiced.app
 scripts/package.sh
 
-# fake a calibration to test notifications: "started" after 5 seconds, "ended" 5 seconds later
+# fake a calibration to test notifications: "calibrating" on launch, "ended" 5 seconds later
 # requires notifications to be allowed for the debug app, otherwise the calibration never ends
 # quit it afterwards, since it doesn't check for real calibrations
 scripts/package.sh --debug && open -n .build/PineappleJuiced-Debug.app --args --fake-calibration
