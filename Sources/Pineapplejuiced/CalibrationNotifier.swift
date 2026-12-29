@@ -35,7 +35,7 @@ struct CalibrationNotifier {
     )
 
     var defaults = UserDefaults.standard
-    var send: (Event) async throws -> Void = Self.sendToMac
+    var send: (Event) async throws -> Void = { try await Self.sendToMac($0) }
 
     /// Nil with `swift run`, since macOS only allows notifications from a packaged app.
     static let center = Bundle.main.bundleIdentifier == nil
@@ -71,17 +71,26 @@ struct CalibrationNotifier {
         }
     }
 
-    private struct NotPackaged: Error {}
+    private enum Failure: Error {
+        case notPackaged
+        case notAllowed
+    }
 
-    private static func sendToMac(_ event: Event) async throws {
-        guard let center else { throw NotPackaged() }
+    static func sendToMac(_ event: Event, group: String = "calibration") async throws {
+        guard let center else { throw Failure.notPackaged }
+        // macOS drops notifications that aren't allowed without an error, so they'd count as sent.
+        switch await center.notificationSettings().authorizationStatus {
+        case .denied, .notDetermined: throw Failure.notAllowed
+        default: break
+        }
         let content = UNMutableNotificationContent()
         content.title = event.title
         content.body = event.body
         content.sound = .default
-        // Sharing an identifier makes the end replace the start in Notification Center.
+        content.threadIdentifier = group
+        // A reused identifier can update an old notification without showing the new one.
         try await center.add(
-            UNNotificationRequest(identifier: "calibration", content: content, trigger: nil)
+            UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         )
     }
 }

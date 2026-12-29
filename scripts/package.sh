@@ -1,17 +1,27 @@
 #!/bin/bash
 # Builds PineappleJuiced.app and zips it to .build/PineappleJuiced.zip.
 # Usage: scripts/package.sh [version] [build-number]
+#        scripts/package.sh --debug
 # Without arguments, the values in Resources/Info.plist are kept.
+# --debug builds .build/PineappleJuiced-Debug.app instead, without a zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+configuration=release
+name=PineappleJuiced
+if [[ "${1:-}" == --debug ]]; then
+  configuration=debug
+  name=PineappleJuiced-Debug
+  shift
+fi
+
 version="${1:-}"
 build_number="${2:-}"
-app=".build/PineappleJuiced.app"
-zip=".build/PineappleJuiced.zip"
+app=".build/$name.app"
+zip=".build/$name.zip"
 
-swift build -c release
-bin_dir="$(swift build -c release --show-bin-path)"
+swift build -c "$configuration"
+bin_dir="$(swift build -c "$configuration" --show-bin-path)"
 
 rm -rf "$app" "$zip"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -29,5 +39,9 @@ fi
 
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
+if [[ "$configuration" == debug ]]; then
+  echo "Created $app"
+  exit
+fi
 ditto -c -k --keepParent "$app" "$zip"
 echo "Created $zip"

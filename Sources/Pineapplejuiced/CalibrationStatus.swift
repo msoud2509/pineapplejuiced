@@ -44,10 +44,15 @@ final class CalibrationStatus {
         subsystem: "io.github.msoud2509.pineapplejuiced", category: "CalibrationStatus"
     )
 
+    let source: CalibrationSource
     private(set) var result = Result.notChecked
     private(set) var lastChecked: Date?
     /// Whether something asked for a check while one was already running.
     @ObservationIgnored private var needsAnotherCheck = false
+
+    init(source: CalibrationSource = CalibrationSource()) {
+        self.source = source
+    }
 
     var isCalibrating: Bool {
         if case .calibrating = result { true } else { false }
@@ -110,12 +115,17 @@ final class CalibrationStatus {
     }
 
     /// Reads the flag right away, then searches the logs for the reason, which takes a few seconds.
+    func check() async {
+        await check(
+            readSignal: source.readSignal,
+            readLogs: { try await source.readLogs(.now - Self.logLookback) }
+        )
+    }
+
     func check(
         retryDelay: Duration = .seconds(2),
-        readSignal: @MainActor () throws -> Bool = { try CalibrationSignal.isChargeLimitOverridden() },
-        readLogs: @MainActor () async throws -> CalibrationLog.Summary = {
-            try await CalibrationLog.summary(since: .now - CalibrationStatus.logLookback)
-        }
+        readSignal: @MainActor () throws -> Bool,
+        readLogs: @MainActor () async throws -> CalibrationLog.Summary
     ) async {
         guard !isChecking else {
             // The running check may have already read what just changed.
@@ -130,11 +140,13 @@ final class CalibrationStatus {
 
     /// Quickly checks that the result is still right, using the flag and only the logs since the
     /// last check. If this returns false, a full `check()` is needed.
+    func confirmResult() async -> Bool {
+        await confirmResult(readSignal: source.readSignal, readLogs: source.readLogs)
+    }
+
     func confirmResult(
-        readSignal: @MainActor () throws -> Bool = { try CalibrationSignal.isChargeLimitOverridden() },
-        readLogs: @MainActor (_ since: Date) async throws -> CalibrationLog.Summary = {
-            try await CalibrationLog.summary(since: $0)
-        }
+        readSignal: @MainActor () throws -> Bool,
+        readLogs: @MainActor (_ since: Date) async throws -> CalibrationLog.Summary
     ) async -> Bool {
         guard let lastChecked, !isChecking else { return false }
         let now = Date.now
