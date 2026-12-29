@@ -3,15 +3,7 @@ import UserNotifications
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let icon = makeIcon()
-
-    private static func makeIcon() -> MenuBarIcon {
-        #if DEBUG
-        // Shown even if the real icon is hidden, so the fake can be quit from its popup.
-        if FakeCalibration.isRequested { return MenuBarIcon(defaults: FakeCalibration.defaults) }
-        #endif
-        return MenuBarIcon()
-    }
+    let icon = MenuBarIcon()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         CalibrationNotifier.center?.delegate = self

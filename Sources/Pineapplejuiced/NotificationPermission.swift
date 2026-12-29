@@ -7,9 +7,7 @@ import UserNotifications
 enum NotificationPermission {
     private static let skipsReminderKey = "skipsNotificationReminder"
 
-    private static let logger = Logger(
-        subsystem: "io.github.msoud2509.pineapplejuiced", category: "NotificationPermission"
-    )
+    private static let logger = Logger(category: "NotificationPermission")
 
     static func request(from center: UNUserNotificationCenter) async {
         // macOS only shows its own prompt once. After that, only the user can turn them on.

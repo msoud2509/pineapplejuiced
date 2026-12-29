@@ -77,4 +77,15 @@ import Testing
         #expect(summary.isOverridden == isOverridden)
         #expect(summary.calibratingSince == calibratingSince.map(Self.at))
     }
+
+    @Test func remembersTheLastStartAfterItEnded() {
+        let ended = [
+            Self.gauging(1, true), Self.override(2, true),
+            Self.gauging(8, false), Self.override(9, false),
+        ]
+        #expect(CalibrationLog.Summary(ended).lastStart == Self.at(2))
+        // Without battery gauging asking for it, it wasn't a calibration.
+        let otherFullCharge = [Self.gauging(1, false), Self.override(2, true), Self.override(9, false)]
+        #expect(CalibrationLog.Summary(otherFullCharge).lastStart == nil)
+    }
 }

@@ -6,6 +6,9 @@ import OSLog
 /// The override alone doesn't say why the Mac is charging to full. It only counts as a
 /// calibration while battery gauging is also asking for a full charge.
 enum CalibrationLog {
+    /// If the override changed before this, the flag is used for its current value instead.
+    static let lookback: TimeInterval = 24 * 60 * 60 // 24 hours
+
     enum Failure: Error, Equatable {
         case unexpectedMessage(String)
     }
@@ -42,17 +45,17 @@ enum CalibrationLog {
         let isOn: Bool
     }
 
-    /// The log entries, and where they leave off.
+    /// Where the log entries leave off.
     struct Summary: Equatable, Sendable {
-        let entries: [Entry]
         /// The latest logged values, or nil if there were none.
         private(set) var isGauging: Bool?
         private(set) var isOverridden: Bool?
         /// When the current calibration started, or nil if there is none or its start wasn't logged.
         private(set) var calibratingSince: Date?
+        /// When the latest calibration started, even if it's over, or nil if none was logged.
+        private(set) var lastStart: Date?
 
         init(_ entries: [Entry]) {
-            self.entries = entries
             for entry in entries {
                 switch entry.source {
                 case .gauging: isGauging = entry.isOn
@@ -60,6 +63,7 @@ enum CalibrationLog {
                 }
                 let isCalibrating = isGauging == true && isOverridden == true
                 calibratingSince = isCalibrating ? calibratingSince ?? entry.date : nil
+                lastStart = calibratingSince ?? lastStart
             }
         }
     }
