@@ -4,8 +4,8 @@ import Testing
 @MainActor
 @Suite struct FakeCalibrationTests {
     @Test(.timeLimit(.minutes(1))) func startsThenEndsOnceTheStartIsSent() async {
-        var sent: [CalibrationNotifier.Event] = []
-        let monitor = FakeCalibration(delay: .milliseconds(10)) { sent.append($0) }.start()
+        var sent: [CalibrationEvent.Kind] = []
+        let monitor = FakeCalibration(delay: .milliseconds(10)) { sent.append($0.kind) }.start()
         let status = monitor.status
         var changes = status.source.flagChanges().makeAsyncIterator()
 

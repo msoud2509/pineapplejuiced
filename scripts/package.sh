@@ -3,7 +3,8 @@
 # Usage: scripts/package.sh [version] [build-number]
 #        scripts/package.sh --debug
 # Without arguments, the values in Resources/Info.plist are kept.
-# --debug builds .build/PineappleJuiced-Debug.app instead, without a zip.
+# --debug builds .build/PineappleJuiced-Debug.app instead, without a zip. It has its own bundle ID,
+# so its settings and notification permission are separate from the real app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -35,6 +36,12 @@ if [[ -n "$version" ]]; then
 fi
 if [[ -n "$build_number" ]]; then
   plutil -replace CFBundleVersion -string "$build_number" "$app/Contents/Info.plist"
+fi
+
+if [[ "$configuration" == debug ]]; then
+  bundle_id="$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")"
+  plutil -replace CFBundleIdentifier -string "$bundle_id.debug" "$app/Contents/Info.plist"
+  plutil -replace CFBundleName -string "PineappleJuiced Debug" "$app/Contents/Info.plist"
 fi
 
 codesign --force --sign - "$app"
