@@ -143,7 +143,8 @@ final class CalibrationStatus {
     /// Quickly checks that the result is still right, using the flag and only the logs since the
     /// last check. If this returns false, a full `check()` is needed.
     func confirmResult() async -> Bool {
-        guard let lastChecked, !isChecking else { return false }
+        // Reading only the newest logs would skip any that a failed check didn't get to.
+        guard let lastChecked, canBeConfirmed else { return false }
         let now = Date.now
         guard let flagIsOn = try? source.readSignal(),
               let newLogs = try? await source.readLogs(lastChecked - Self.logOverlap)
@@ -153,6 +154,16 @@ final class CalibrationStatus {
         guard resultHolds(flagIsOn: flagIsOn, newLogs: newLogs) else { return false }
         self.lastChecked = now
         return true
+    }
+
+    /// Whether the result came from a full check that read the logs and got a clear answer.
+    private var canBeConfirmed: Bool {
+        switch result {
+        case .notCalibrating(.agrees), .notCalibrating(.inconclusive), .calibrating, .otherFullCharge:
+            true
+        case .notCalibrating(.unreadable), .notChecked, .checking, .maybeCalibrating, .unsure, .failed:
+            false
+        }
     }
 
     private func resultHolds(flagIsOn: Bool, newLogs: CalibrationLog.Summary) -> Bool {

@@ -59,6 +59,21 @@ import Testing
             start + end + [gauging(299, true), override(300, true)],
             [Period(start: at(100), end: .logged(at(201))), Period(start: at(300))]
         ),
+        // Every "off" is missing, but a calibration doesn't take days
+        (
+            start + [gauging(199_999, true), override(200_000, true), gauging(200_100, false),
+                     override(200_101, false)],
+            [Period(start: at(100), end: .notLogged(by: at(200_000))),
+             Period(start: at(200_000), end: .logged(at(200_101)))]
+        ),
+        // A restart during a calibration can log "on" again
+        (start + [gauging(5000, true), override(5000, true)], [Period(start: at(100))]),
+        // Battery gauging paused, but the override stayed on
+        (start + [gauging(200, false), gauging(500, true)], [Period(start: at(100))]),
+        (
+            start + [gauging(200, false), gauging(500, true), gauging(900, false), override(901, false)],
+            [Period(start: at(100), end: .logged(at(901)))]
+        ),
     ] as [([Entry], [Period])])
     private func findsCalibrations(entries: [Entry], expected: [Period]) {
         history.add(entries, readAt: .now)
@@ -106,5 +121,34 @@ import Testing
             Self.gauging(400, false), Self.override(400, false),
         ], readAt: .now)
         #expect(history.calibrations.map(\.notified) == [.ended, nil])
+    }
+
+    @Test func missingEndIsFoundWhenTheNextOneStarts() {
+        history.add(Self.start, readAt: .now)
+        history.add([Self.gauging(199_999, true), Self.override(200_000, true)], readAt: .now)
+        #expect(periods == [
+            Period(start: Self.at(100), end: .notLogged(by: Self.at(200_000))),
+            Period(start: Self.at(200_000)),
+        ])
+    }
+
+    /// "Ended" was sent during the pause, so the user should hear that it's still running.
+    @Test func calibrationResumesAfterItWasSavedAsEnded() throws {
+        history.add([], readAt: .now)
+        let paused = Self.start + [Self.gauging(200, false)]
+        history.add(paused, readAt: .now)
+        history.markNotified(.ended, id: try #require(history.calibrations.first).id)
+
+        history.add(paused + [Self.gauging(500, true)], readAt: .now)
+        #expect(periods == [Period(start: Self.at(100))])
+        #expect(history.calibrations.first?.notified == nil)
+    }
+
+    /// If only the real end is deleted, the earlier pause shouldn't bring it back.
+    @Test func endedCalibrationDoesNotResumeFromOldLogs() {
+        let resumed = Self.start + [Self.gauging(200, false), Self.gauging(500, true)]
+        history.add(resumed + [Self.gauging(900, false), Self.override(901, false)], readAt: .now)
+        history.add(resumed, readAt: .now)
+        #expect(periods == [Period(start: Self.at(100), end: .logged(Self.at(901)))])
     }
 }

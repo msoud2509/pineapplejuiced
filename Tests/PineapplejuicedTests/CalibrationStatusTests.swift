@@ -268,4 +268,22 @@ import Testing
         )
         #expect(abs(start.timeIntervalSince(Self.date - days * day)) <= 60)
     }
+
+    /// Otherwise the quick check would skip the days that the failed one was meant to search.
+    @Test func quickCheckDoesNotHideAFailedRead() async throws {
+        let day: TimeInterval = 24 * 60 * 60
+        let lastRead = Date.now - 6 * day
+        history.add([], readAt: lastRead)
+        fake.readLogs = { _ in throw LogsUnreadable() }
+        await status.check()
+
+        fake.readLogs = { _ in Self.idleLogs }
+        #expect(await !status.confirmResult())
+        #expect(history.lastRead == lastRead)
+
+        var searched: Date?
+        fake.readLogs = { searched = $0; return Self.idleLogs }
+        await status.check()
+        #expect(try #require(searched) < lastRead)
+    }
 }

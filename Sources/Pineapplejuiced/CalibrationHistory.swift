@@ -27,9 +27,11 @@ struct Calibration: Codable, Equatable, Identifiable, Sendable {
 
     var knownSince: Date { start ?? seen }
 
+    /// One can start at the moment the last one is known to be over, which isn't an overlap.
     func overlaps(_ other: Calibration) -> Bool {
-        knownSince <= other.end?.date ?? .distantFuture
-            && other.knownSince <= end?.date ?? .distantFuture
+        knownSince == other.knownSince
+            || knownSince < other.end?.date ?? .distantFuture
+            && other.knownSince < end?.date ?? .distantFuture
     }
 }
 
@@ -45,9 +47,12 @@ final class CalibrationHistory {
     private static let logger = Logger(
         subsystem: "io.github.msoud2509.pineapplejuiced", category: "CalibrationHistory"
     )
-    /// How long after battery gauging stops asking that the override turning off is still the
-    /// same event. Later, it can be macOS logging that it's off again, such as after a restart.
-    private static let endLogDelay: TimeInterval = 60
+    /// How long after battery gauging changes that the override changing is still the same event.
+    /// Later, it can be macOS logging the same value again, such as after a restart.
+    private static let overrideLogDelay: TimeInterval = 60
+    /// If the override turns on this long after a calibration started, it's for another one.
+    /// Before that, it can be macOS logging it again after a restart.
+    private static let maxDuration: TimeInterval = 24 * 60 * 60
 
     private let defaults: UserDefaults
     private var saved: Saved
@@ -71,7 +76,7 @@ final class CalibrationHistory {
     func add(_ entries: [CalibrationLog.Entry], readAt: Date) {
         if let index = ongoingIndex {
             var found = Self.calibrations(in: entries, continuing: saved.calibrations[index])
-            saved.calibrations[index] = found.removeFirst()
+            saved.calibrations[index] = found.removeFirst().calibration
             merge(found)
         } else {
             merge(Self.calibrations(in: entries))
@@ -117,8 +122,8 @@ final class CalibrationHistory {
 
     private var ongoingIndex: Int? { saved.calibrations.lastIndex { $0.end == nil } }
 
-    private func merge(_ found: [Calibration]) {
-        for calibration in found {
+    private func merge(_ found: [Found]) {
+        for (calibration, resumed) in found {
             guard let index = saved.calibrations.firstIndex(where: calibration.overlaps) else {
                 saved.calibrations.append(calibration)
                 continue
@@ -127,7 +132,12 @@ final class CalibrationHistory {
             if saved.calibrations[index].start == nil {
                 saved.calibrations[index].start = calibration.start
             }
-            if case .notLogged = saved.calibrations[index].end, case .logged = calibration.end {
+            guard case .notLogged(let by) = saved.calibrations[index].end else { continue }
+            if let resumed, resumed > by {
+                saved.calibrations[index].end = calibration.end
+                // It was only paused, so its start is worth notifying about again.
+                if calibration.end == nil { saved.calibrations[index].notified = nil }
+            } else if case .logged = calibration.end {
                 saved.calibrations[index].end = calibration.end
             }
         }
@@ -141,48 +151,69 @@ final class CalibrationHistory {
         }
     }
 
+    /// `resumed` is when battery gauging last asked again after a pause, if it did.
+    private typealias Found = (calibration: Calibration, resumed: Date?)
+
     /// Finds each calibration in the logs. If one is already ongoing, it's the first result.
     private static func calibrations(
         in entries: [CalibrationLog.Entry], continuing ongoing: Calibration? = nil
-    ) -> [Calibration] {
-        var found = ongoing.map { [$0] } ?? []
+    ) -> [Found] {
+        var found: [Found] = ongoing.map { [($0, nil)] } ?? []
         var isGauging = ongoing != nil
         var isOverridden = ongoing != nil
-        /// When battery gauging ended the last calibration, until the override is logged.
-        var gaugingEnded: Date?
+        /// When battery gauging stopped asking, while the override hasn't been logged since.
+        var paused: Date?
 
         for entry in entries where ongoing.map({ entry.date > $0.knownSince }) ?? true {
             let last = found.indices.last
-            let isOngoing = last.map { found[$0].end == nil } ?? false
+            let isOngoing = last.map { found[$0].calibration.end == nil } ?? false
             // The clock can be wrong right after a restart, so an end may look too early.
-            let end = last.map { max(entry.date, found[$0].knownSince) } ?? entry.date
+            let end = last.map { max(entry.date, found[$0].calibration.knownSince) } ?? entry.date
 
             switch (entry.source, entry.isOn) {
             case (.gauging, true):
                 isGauging = true
+                if let last, !isOngoing, paused != nil {
+                    found[last].calibration.end = nil
+                    found[last].resumed = entry.date
+                    isOverridden = true
+                }
             case (.gauging, false):
                 isGauging = false
                 if let last, isOngoing {
-                    found[last].end = .notLogged(by: end)
-                    gaugingEnded = entry.date
+                    found[last].calibration.end = .notLogged(by: end)
+                    paused = entry.date
                     // The next calibration logs its own override.
                     isOverridden = false
                 }
             case (.override, true):
                 isOverridden = true
-                gaugingEnded = nil
+                if let last, isOngoing {
+                    let (calibration, resumed) = found[last]
+                    if let paused, let resumed, isSameEvent(entry.date, resumed) {
+                        // It didn't resume. That was the next one starting.
+                        found[last] = (calibration, nil)
+                        found[last].calibration.end = .notLogged(by: paused)
+                    } else if entry.date.timeIntervalSince(calibration.knownSince) > maxDuration {
+                        found[last].calibration.end = .notLogged(by: end)
+                    }
+                }
+                paused = nil
             case (.override, false):
                 isOverridden = false
-                let justEnded = gaugingEnded.map {
-                    abs(entry.date.timeIntervalSince($0)) <= endLogDelay
-                } ?? false
-                if let last, isOngoing || justEnded { found[last].end = .logged(end) }
-                gaugingEnded = nil
+                if let last, isOngoing || paused.map({ isSameEvent(entry.date, $0) }) ?? false {
+                    found[last].calibration.end = .logged(end)
+                }
+                paused = nil
             }
-            if isGauging, isOverridden, found.last.map({ $0.end != nil }) ?? true {
-                found.append(Calibration(start: entry.date, seen: entry.date))
+            if isGauging, isOverridden, found.last.map({ $0.calibration.end != nil }) ?? true {
+                found.append((Calibration(start: entry.date, seen: entry.date), nil))
             }
         }
         return found
+    }
+
+    private static func isSameEvent(_ override: Date, _ gauging: Date) -> Bool {
+        abs(override.timeIntervalSince(gauging)) <= overrideLogDelay
     }
 }
