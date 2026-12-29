@@ -18,9 +18,9 @@ import Testing
 
     @Test(arguments: [
         // Result, last notification, expected notification
-        (.calibrating(since: nil), nil, .started),
-        (.calibrating(since: nil), .ended, .started),
-        (.calibrating(since: nil), .maybeStarted, .started),
+        (.calibrating(since: nil), nil, .started(since: nil)),
+        (.calibrating(since: nil), .ended, .started(since: nil)),
+        (.calibrating(since: nil), .maybeStarted, .started(since: nil)),
         (.calibrating(since: nil), .started, nil),
         (.maybeCalibrating, nil, .maybeStarted),
         (.maybeCalibrating, .ended, .maybeStarted),
@@ -42,10 +42,10 @@ import Testing
         (.unsure(.onlyLogsAreOn), nil, nil),
         (.unsure(.onlyFlagIsOn), nil, nil),
         (.failed("error"), .started, nil),
-    ] as [(Result, CalibrationNotifier.Event?, CalibrationNotifier.Event?)])
+    ] as [(Result, CalibrationNotification.Kind?, CalibrationNotification?)])
     func notifiesOncePerChange(
-        result: Result, lastEvent: CalibrationNotifier.Event?, expected: CalibrationNotifier.Event?
+        result: Result, last: CalibrationNotification.Kind?, expected: CalibrationNotification?
     ) {
-        #expect(CalibrationNotifier.event(for: result, lastEvent: lastEvent) == expected)
+        #expect(CalibrationNotifier.notification(for: result, last: last) == expected)
     }
 }

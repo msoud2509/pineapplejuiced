@@ -25,7 +25,7 @@ struct CalibrationMonitor {
             of: Void.self, bufferingPolicy: .bufferingNewest(1)
         )
         // Start listening before the first check, so no change is missed in between.
-        let flagChanges = CalibrationSignal.changes()
+        let flagChanges = status.source.flagChanges()
         trigger.yield()
 
         async let flag: Void = {
