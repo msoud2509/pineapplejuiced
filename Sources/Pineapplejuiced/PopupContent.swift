@@ -4,6 +4,7 @@ import SwiftUI
 struct PopupContent: View {
     let monitor: CalibrationMonitor
     let icon: MenuBarIcon
+    let updater: AppUpdater?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -23,10 +24,34 @@ struct PopupContent: View {
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
             }
+            if let updater {
+                Divider()
+                UpdateSection(updater: updater)
+            }
         }
         .padding()
         .frame(width: 380)
     }
+}
+
+/// The installed version, and a button to update it
+struct UpdateSection: View {
+    let updater: AppUpdater
+
+    var body: some View {
+        HStack {
+            Text("Version \(Self.version)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button(updater.hasUpdate ? "Update Available…" : "Check for Updates…") {
+                updater.checkForUpdates()
+            }
+        }
+    }
+
+    private static let version =
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
 }
 
 /// Whether the Mac is calibrating now

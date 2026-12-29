@@ -18,6 +18,13 @@
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<!-- Each release uploads its own appcast.xml, so this is always the newest one. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/msoud2509/pineapplejuiced/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>SRvam32Jo4Gsd/kSO09CVewDl4911aoixFSbf2k/WnQ=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 	<!-- Menu bar only: no Dock icon. -->
 	<key>LSUIElement</key>
 	<true/>

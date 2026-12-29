@@ -12,9 +12,23 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Without it, the app can't update itself, and users would have to download the next version.
+      - name: Check that the app has a key to verify updates with
+        run: plutil -extract SUPublicEDKey raw Resources/Info.plist
       # Depends on the runner's macOS, not on this code, so it shouldn't block a release.
       - run: swift test --skip macOSStillLogsTheMessage
       - run: scripts/package.sh "${GITHUB_REF_NAME#v}" "$GITHUB_RUN_NUMBER"
-      - run: gh release create "$GITHUB_REF_NAME" .build/PineappleJuiced.zip --verify-tag --generate-notes
+      - name: Sign the update and create its appcast
+        run: |
+          mkdir .build/update
+          cp .build/PineappleJuiced.zip .build/update/
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file - \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
+            .build/update
+          grep -q 'sparkle:edSignature=' .build/update/appcast.xml
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+      - run: gh release create "$GITHUB_REF_NAME" .build/update/PineappleJuiced.zip .build/update/appcast.xml --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

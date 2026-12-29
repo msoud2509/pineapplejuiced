@@ -25,11 +25,8 @@ Without an admin account, the app can't read the macOS logs that confirm a calib
 
 # Developer Usage
 ```shell
-# build and run application locally (without notifications, which need the packaged app)
-swift run
-
-# build the packaged app: .build/PineappleJuiced.app
-scripts/package.sh
+# build and open the packaged app: .build/PineappleJuiced.app
+scripts/package.sh && open .build/PineappleJuiced.app
 
 # fake a calibration to test notifications: "calibrating" on launch, "ended" 5 seconds later
 # requires notifications to be allowed for the debug app, otherwise the calibration never ends
