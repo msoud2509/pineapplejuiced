@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the flag and logs are read from, which is macOS unless a calibration is being faked.
+/// Where the flag and logs are read from, which is macOS unless it's faked.
 @MainActor
 struct CalibrationSource {
     var flagChanges: () -> AsyncStream<Void> = { CalibrationSignal.changes() }

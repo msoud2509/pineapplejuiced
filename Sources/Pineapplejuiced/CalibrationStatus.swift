@@ -45,13 +45,16 @@ final class CalibrationStatus {
     )
 
     let source: CalibrationSource
+    /// How long to wait before looking again when the flag and logs disagree.
+    private let retryDelay: Duration
     private(set) var result = Result.notChecked
     private(set) var lastChecked: Date?
     /// Whether something asked for a check while one was already running.
     @ObservationIgnored private var needsAnotherCheck = false
 
-    init(source: CalibrationSource = CalibrationSource()) {
+    init(source: CalibrationSource = CalibrationSource(), retryDelay: Duration = .seconds(2)) {
         self.source = source
+        self.retryDelay = retryDelay
     }
 
     var isCalibrating: Bool {
@@ -116,17 +119,6 @@ final class CalibrationStatus {
 
     /// Reads the flag right away, then searches the logs for the reason, which takes a few seconds.
     func check() async {
-        await check(
-            readSignal: source.readSignal,
-            readLogs: { try await source.readLogs(.now - Self.logLookback) }
-        )
-    }
-
-    func check(
-        retryDelay: Duration = .seconds(2),
-        readSignal: @MainActor () throws -> Bool,
-        readLogs: @MainActor () async throws -> CalibrationLog.Summary
-    ) async {
         guard !isChecking else {
             // The running check may have already read what just changed.
             needsAnotherCheck = true
@@ -134,25 +126,18 @@ final class CalibrationStatus {
         }
         repeat {
             needsAnotherCheck = false
-            await runCheck(retryDelay: retryDelay, readSignal: readSignal, readLogs: readLogs)
+            await runCheck()
         } while needsAnotherCheck
     }
 
     /// Quickly checks that the result is still right, using the flag and only the logs since the
     /// last check. If this returns false, a full `check()` is needed.
     func confirmResult() async -> Bool {
-        await confirmResult(readSignal: source.readSignal, readLogs: source.readLogs)
-    }
-
-    func confirmResult(
-        readSignal: @MainActor () throws -> Bool,
-        readLogs: @MainActor (_ since: Date) async throws -> CalibrationLog.Summary
-    ) async -> Bool {
         guard let lastChecked, !isChecking else { return false }
         let now = Date.now
         // Overlap with the last check, in case something was logged late.
-        guard let flagIsOn = try? readSignal(),
-              let newLogs = try? await readLogs(lastChecked - 60),
+        guard let flagIsOn = try? source.readSignal(),
+              let newLogs = try? await source.readLogs(lastChecked - 60),
               resultHolds(flagIsOn: flagIsOn, newLogs: newLogs)
         else { return false }
         self.lastChecked = now
@@ -175,23 +160,19 @@ final class CalibrationStatus {
         }
     }
 
-    private func runCheck(
-        retryDelay: Duration,
-        readSignal: @MainActor () throws -> Bool,
-        readLogs: @MainActor () async throws -> CalibrationLog.Summary
-    ) async {
+    private func runCheck() async {
         do {
-            let flagIsOn = try readSignal()
+            let flagIsOn = try source.readSignal()
             lastChecked = .now
             result = .checking(flagIsOn: flagIsOn)
 
-            var outcome = await compareWithLogs(flagIsOn: flagIsOn, readLogs)
+            var outcome = await compareWithLogs(flagIsOn: flagIsOn)
             switch outcome {
             case .unsure(.onlyFlagIsOn), .unsure(.onlyLogsAreOn),
                 .maybeCalibrating, .otherFullCharge:
                 // The flag and logs change moments apart, so look once more.
                 try? await Task.sleep(for: retryDelay)
-                outcome = await compareWithLogs(flagIsOn: try readSignal(), readLogs)
+                outcome = await compareWithLogs(flagIsOn: try source.readSignal())
             default:
                 break
             }
@@ -202,13 +183,10 @@ final class CalibrationStatus {
         }
     }
 
-    private func compareWithLogs(
-        flagIsOn: Bool,
-        _ readLogs: @MainActor () async throws -> CalibrationLog.Summary
-    ) async -> Result {
+    private func compareWithLogs(flagIsOn: Bool) async -> Result {
         let logs: CalibrationLog.Summary
         do {
-            logs = try await readLogs()
+            logs = try await source.readLogs(.now - Self.logLookback)
         } catch {
             Self.logger.error("Couldn't read the logs: \(error, privacy: .public)")
             return flagIsOn ? .unsure(.logsUnreadable) : .notCalibrating(.unreadable)

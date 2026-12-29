@@ -10,6 +10,24 @@ import Testing
 
     private struct LogsUnreadable: Error {}
 
+    /// A made-up flag and logs that can change between checks, so tests never touch the real ones.
+    @MainActor
+    private final class FakeSource {
+        var readSignal: () throws -> Bool = { false }
+        var readLogs: (_ since: Date) async throws -> CalibrationLog.Summary = { _ in idleLogs }
+    }
+
+    private let fake = FakeSource()
+    private let status: CalibrationStatus
+
+    init() {
+        let source = CalibrationSource(
+            readSignal: { [fake] in try fake.readSignal() },
+            readLogs: { [fake] in try await fake.readLogs($0) }
+        )
+        status = CalibrationStatus(source: source, retryDelay: .zero)
+    }
+
     /// Made-up logs with these latest values, where nil means nothing was logged.
     private nonisolated static func logs(gauging: Bool?, override: Bool?) -> CalibrationLog.Summary {
         typealias Entry = CalibrationLog.Entry
@@ -21,15 +39,13 @@ import Testing
 
     private nonisolated static let calibrationLogs = logs(gauging: true, override: true)
 
-    /// Checks with a made-up flag and logs, so tests never touch the real ones.
-    private func check(
-        _ status: CalibrationStatus, flag: Bool, logs: CalibrationLog.Summary
-    ) async {
-        await status.check(retryDelay: .zero, readSignal: { flag }, readLogs: { logs })
+    private func check(flag: Bool, logs: CalibrationLog.Summary) async {
+        fake.readSignal = { flag }
+        fake.readLogs = { _ in logs }
+        await status.check()
     }
 
     @Test func startsUnchecked() {
-        let status = CalibrationStatus()
         #expect(status.text == "Not checked yet")
         #expect(!status.isCalibrating)
         #expect(status.lastChecked == nil)
@@ -59,8 +75,7 @@ import Testing
     func combinesFlagAndLogs(
         flag: Bool, gauging: Bool?, override: Bool?, expected: Result
     ) async throws {
-        let status = CalibrationStatus()
-        await check(status, flag: flag, logs: Self.logs(gauging: gauging, override: override))
+        await check(flag: flag, logs: Self.logs(gauging: gauging, override: override))
         #expect(status.result == expected)
         #expect(status.detail != nil)
 
@@ -77,56 +92,49 @@ import Testing
         (false, .notCalibrating(.unreadable)),
     ] as [(Bool, Result)])
     func unreadableLogsNeverConfirmCalibration(flag: Bool, expected: Result) async {
-        let status = CalibrationStatus()
-        await status.check(readSignal: { flag }, readLogs: { throw LogsUnreadable() })
+        fake.readSignal = { flag }
+        fake.readLogs = { _ in throw LogsUnreadable() }
+        await status.check()
         #expect(status.result == expected)
         #expect(status.detail?.contains("admin account") == true)
     }
 
     /// The battery may already be full, so this shouldn't say that it's charging.
     @Test func describesOtherFullCharge() async {
-        let status = CalibrationStatus()
-        await check(status, flag: true, logs: Self.logs(gauging: false, override: true))
+        await check(flag: true, logs: Self.logs(gauging: false, override: true))
         #expect(status.text == "Charge limit overridden, not calibrating")
     }
 
     @Test func doesNotClaimCalibrationWhileReadingLogs() async {
-        let status = CalibrationStatus()
-        await status.check(
-            readSignal: { true },
-            readLogs: {
-                #expect(status.result == .checking(flagIsOn: true))
-                #expect(!status.isCalibrating)
-                return Self.calibrationLogs
-            }
-        )
+        fake.readSignal = { true }
+        fake.readLogs = { [status] _ in
+            #expect(status.result == .checking(flagIsOn: true))
+            #expect(!status.isCalibrating)
+            return Self.calibrationLogs
+        }
+        await status.check()
         #expect(status.isCalibrating)
     }
 
     /// Calibration starting mid-check should not end as "unsure".
     @Test func disagreementIsCheckedAgain() async {
-        let status = CalibrationStatus()
         var flags = [false, true]
-        await status.check(
-            retryDelay: .zero,
-            readSignal: { flags.removeFirst() },
-            readLogs: { Self.calibrationLogs }
-        )
+        fake.readSignal = { flags.removeFirst() }
+        fake.readLogs = { _ in Self.calibrationLogs }
+        await status.check()
         #expect(status.result == .calibrating(since: Self.date))
     }
 
     /// The flag changing during a check shouldn't be missed.
     @Test func checkDuringACheckRunsAfterIt() async {
-        let status = CalibrationStatus()
         var flags = [false, true]
         var logs = [Self.logs(gauging: false, override: false), Self.calibrationLogs]
-        await status.check(
-            readSignal: { flags.removeFirst() },
-            readLogs: {
-                if logs.count == 2 { await status.check() }
-                return logs.removeFirst()
-            }
-        )
+        fake.readSignal = { flags.removeFirst() }
+        fake.readLogs = { [status] _ in
+            if logs.count == 2 { await status.check() }
+            return logs.removeFirst()
+        }
+        await status.check()
         #expect(status.isCalibrating)
         #expect(flags.isEmpty)
     }
@@ -158,53 +166,45 @@ import Testing
         firstFlag: Bool, firstLogs: CalibrationLog.Summary,
         flag: Bool, gauging: Bool?, override: Bool?, holds: Bool
     ) async throws {
-        let status = CalibrationStatus()
-        await check(status, flag: firstFlag, logs: firstLogs)
+        await check(flag: firstFlag, logs: firstLogs)
         let result = status.result
         let firstChecked = try #require(status.lastChecked)
 
-        let confirmed = await status.confirmResult(
-            readSignal: { flag },
-            readLogs: { since in
-                #expect(since < firstChecked)
-                return Self.logs(gauging: gauging, override: override)
-            }
-        )
-        #expect(confirmed == holds)
+        fake.readSignal = { flag }
+        fake.readLogs = { since in
+            #expect(since < firstChecked)
+            return Self.logs(gauging: gauging, override: override)
+        }
+        #expect(await status.confirmResult() == holds)
         #expect(status.result == result)
     }
 
     @Test func cannotConfirmWithoutAResultOrLogs() async {
-        let status = CalibrationStatus()
-        #expect(await !status.confirmResult(readSignal: { false }, readLogs: { _ in Self.idleLogs }))
-        await check(status, flag: false, logs: Self.idleLogs)
-        #expect(
-            await !status.confirmResult(readSignal: { false }, readLogs: { _ in throw LogsUnreadable() })
-        )
+        #expect(await !status.confirmResult())
+        await check(flag: false, logs: Self.idleLogs)
+        fake.readLogs = { _ in throw LogsUnreadable() }
+        #expect(await !status.confirmResult())
     }
 
     /// Once the logs work again, "couldn't be read" shouldn't stay.
     @Test func unreadableLogsNeedAFullCheck() async {
-        let status = CalibrationStatus()
-        await status.check(readSignal: { false }, readLogs: { throw LogsUnreadable() })
-        #expect(await !status.confirmResult(readSignal: { false }, readLogs: { _ in Self.idleLogs }))
+        fake.readLogs = { _ in throw LogsUnreadable() }
+        await status.check()
+        fake.readLogs = { _ in Self.idleLogs }
+        #expect(await !status.confirmResult())
     }
 
     @Test func lastCheckedIsTheTimeOfTheCheck() async throws {
-        let status = CalibrationStatus()
         let before = Date.now
-        await check(status, flag: false, logs: Self.logs(gauging: false, override: false))
+        await check(flag: false, logs: Self.logs(gauging: false, override: false))
         let lastChecked = try #require(status.lastChecked)
         #expect((before...Date.now).contains(lastChecked))
     }
 
     @Test func errorClearsEarlierResult() async {
-        let status = CalibrationStatus()
-        await check(status, flag: true, logs: Self.calibrationLogs)
-        await status.check(
-            readSignal: { throw CalibrationSignal.Failure.unexpectedState(7) },
-            readLogs: { Self.calibrationLogs }
-        )
+        await check(flag: true, logs: Self.calibrationLogs)
+        fake.readSignal = { throw CalibrationSignal.Failure.unexpectedState(7) }
+        await status.check()
         #expect(status.text == "Couldn't check")
         #expect(status.detail == "macOS returned an unexpected value (7).")
         #expect(!status.isCalibrating)
