@@ -39,12 +39,17 @@ final class CalibrationStatus {
     /// The override is only logged when it changes, so look back far enough to find that
     /// longer than 24 hours to be safe
     static let logLookback: TimeInterval = 3 * 24 * 60 * 60 // 3 days
+    /// How far to look back for calibrations that were missed while the app wasn't running.
+    static let maxLogLookback: TimeInterval = 7 * 24 * 60 * 60 // 7 days
+    /// Overlap with the last read, in case something was logged late.
+    private static let logOverlap: TimeInterval = 60
 
     private static let logger = Logger(
         subsystem: "io.github.msoud2509.pineapplejuiced", category: "CalibrationStatus"
     )
 
     let source: CalibrationSource
+    let history: CalibrationHistory
     /// How long to wait before looking again when the flag and logs disagree.
     private let retryDelay: Duration
     private(set) var result = Result.notChecked
@@ -52,8 +57,13 @@ final class CalibrationStatus {
     /// Whether something asked for a check while one was already running.
     @ObservationIgnored private var needsAnotherCheck = false
 
-    init(source: CalibrationSource = CalibrationSource(), retryDelay: Duration = .seconds(2)) {
+    init(
+        source: CalibrationSource = CalibrationSource(),
+        history: CalibrationHistory,
+        retryDelay: Duration = .seconds(2)
+    ) {
         self.source = source
+        self.history = history
         self.retryDelay = retryDelay
     }
 
@@ -135,11 +145,12 @@ final class CalibrationStatus {
     func confirmResult() async -> Bool {
         guard let lastChecked, !isChecking else { return false }
         let now = Date.now
-        // Overlap with the last check, in case something was logged late.
         guard let flagIsOn = try? source.readSignal(),
-              let newLogs = try? await source.readLogs(lastChecked - 60),
-              resultHolds(flagIsOn: flagIsOn, newLogs: newLogs)
+              let newLogs = try? await source.readLogs(lastChecked - Self.logOverlap)
         else { return false }
+        // A whole calibration may have been missed, even if the result is the same as before.
+        history.add(newLogs.entries, readAt: now)
+        guard resultHolds(flagIsOn: flagIsOn, newLogs: newLogs) else { return false }
         self.lastChecked = now
         return true
     }
@@ -151,8 +162,10 @@ final class CalibrationStatus {
         case .notCalibrating(.inconclusive):
             // Only until the logs have an answer.
             !flagIsOn && newLogs.isOverridden == nil && newLogs.isGauging != false
-        case .calibrating:
+        case .calibrating(let since):
             flagIsOn && newLogs.isOverridden != false && newLogs.isGauging != false
+                // Otherwise it ended and another one started.
+                && (newLogs.calibratingSince == nil || newLogs.calibratingSince == since)
         case .otherFullCharge:
             flagIsOn && newLogs.isOverridden != false && newLogs.isGauging != true
         case .notCalibrating(.unreadable), .notChecked, .checking, .maybeCalibrating, .unsure, .failed:
@@ -176,6 +189,7 @@ final class CalibrationStatus {
             default:
                 break
             }
+            history.settle(outcome)
             result = outcome
         } catch {
             result = .failed(error.localizedDescription)
@@ -183,10 +197,19 @@ final class CalibrationStatus {
         }
     }
 
+    /// Far enough back to find the override, and anything logged since the last read.
+    static func searchStart(lastRead: Date?, now: Date) -> Date {
+        let earliest = now - maxLogLookback
+        guard let lastRead else { return earliest }
+        return max(earliest, min(now - logLookback, lastRead - logOverlap))
+    }
+
     private func compareWithLogs(flagIsOn: Bool) async -> Result {
         let logs: CalibrationLog.Summary
+        let now = Date.now
         do {
-            logs = try await source.readLogs(.now - Self.logLookback)
+            logs = try await source.readLogs(Self.searchStart(lastRead: history.lastRead, now: now))
+            history.add(logs.entries, readAt: now)
         } catch {
             Self.logger.error("Couldn't read the logs: \(error, privacy: .public)")
             return flagIsOn ? .unsure(.logsUnreadable) : .notCalibrating(.unreadable)

@@ -7,25 +7,96 @@ import Testing
 @Suite final class CalibrationNotifierTests {
     private struct NotAllowed: Error {}
 
-    private let suiteName = "local.pineapplejuiced.test.\(UUID().uuidString)"
-    private let defaults: UserDefaults
-    private var sent: [CalibrationNotification.Kind] = []
+    private nonisolated static let start = Date(timeIntervalSinceReferenceDate: 0)
+    private nonisolated static let end = start + 8 * 60 * 60
+
+    private let test = TestDefaults()
+    private var sentNotifications: [CalibrationNotification] = []
+    private var sent: [CalibrationNotification.Kind] { sentNotifications.map(\.kind) }
     private var isAllowed = true
 
-    init() throws {
-        defaults = try #require(UserDefaults(suiteName: suiteName))
+    init() {
+        // Anything found after the first read is news.
+        history.add([], readAt: .now)
     }
 
-    deinit { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+    /// Loaded again each time, as if the app was reopened.
+    private var history: CalibrationHistory { CalibrationHistory(defaults: test.defaults) }
 
-    /// A new notifier each time, as if the app was reopened.
     private func update(_ results: CalibrationStatus.Result...) async {
         for result in results {
-            await CalibrationNotifier(defaults: defaults) { [self] notification in
+            let history = history
+            history.settle(result)
+            await CalibrationNotifier(history: history) { [self] notification in
                 guard isAllowed else { throw NotAllowed() }
-                sent.append(notification.kind)
+                sentNotifications.append(notification)
             }.update(for: result)
         }
+    }
+
+    private nonisolated static func logs(_ date: Date, isOn: Bool) -> [CalibrationLog.Entry] {
+        CalibrationLog.Entry.Source.allCases.map { .init(date: date, source: $0, isOn: isOn) }
+    }
+
+    @Test(arguments: [
+        // End, last notification, result, expected notification
+        (nil, nil, .calibrating(since: start), .started(since: start)),
+        (nil, .maybeStarted, .calibrating(since: start), .started(since: start)),
+        (nil, .started, .calibrating(since: start), nil),
+        (nil, nil, .maybeCalibrating, .maybeStarted),
+        (nil, .maybeStarted, .maybeCalibrating, nil),
+        (nil, .started, .maybeCalibrating, nil),
+        // Uncertain results say nothing
+        (nil, nil, .unsure(.onlyFlagIsOn), nil),
+        (nil, .started, .unsure(.onlyLogsAreOn), nil),
+        (nil, .started, .failed("error"), nil),
+        (.logged(end), .started, .checking(flagIsOn: false), nil),
+        (.logged(end), .started, .notCalibrating(.agrees), .ended),
+        (.logged(end), .maybeStarted, .otherFullCharge, .ended),
+        (.logged(end), .ended, .notCalibrating(.agrees), nil),
+        (.logged(end), nil, .notCalibrating(.agrees), .missed(start: start, end: end)),
+        (.notLogged(by: end), nil, .notCalibrating(.agrees), .missed(start: start, end: nil)),
+    ] as [(
+        Calibration.End?, CalibrationNotification.Kind?, CalibrationStatus.Result,
+        CalibrationNotification?
+    )])
+    func notifiesOncePerChange(
+        end: Calibration.End?, notified: CalibrationNotification.Kind?,
+        result: CalibrationStatus.Result, expected: CalibrationNotification?
+    ) {
+        let calibration = Calibration(start: Self.start, seen: Self.start, end: end, notified: notified)
+        #expect(CalibrationNotifier.notification(for: calibration, result: result) == expected)
+    }
+
+    @Test func missedCalibrationsAreSentOnce() async {
+        let next = Self.end + 60 * 60
+        let entries = Self.logs(Self.start, isOn: true) + Self.logs(Self.end, isOn: false)
+            + Self.logs(next, isOn: true) + Self.logs(next + 60, isOn: false)
+        for _ in 1...2 {
+            history.add(entries, readAt: .now)
+            await update(.notCalibrating(.agrees))
+        }
+        #expect(sentNotifications == [
+            .missed(start: Self.start, end: Self.end), .missed(start: next, end: next + 60),
+        ])
+    }
+
+    @Test func missedEndDoesNotHideTheNextStart() async {
+        history.add(Self.logs(Self.start, isOn: true), readAt: .now)
+        await update(.calibrating(since: Self.start))
+        let next = Self.end + 60
+        history.add(Self.logs(Self.end, isOn: false) + Self.logs(next, isOn: true), readAt: .now)
+        await update(.calibrating(since: next))
+        #expect(sentNotifications == [.started(since: Self.start), .ended, .started(since: next)])
+    }
+
+    @Test func blockedMissedCalibrationIsNotRetried() async {
+        isAllowed = false
+        history.add(Self.logs(Self.start, isOn: true) + Self.logs(Self.end, isOn: false), readAt: .now)
+        await update(.notCalibrating(.agrees))
+        isAllowed = true
+        await update(.notCalibrating(.agrees))
+        #expect(sent.isEmpty)
     }
 
     @Test func notifiesOfStartAndEndOnce() async {

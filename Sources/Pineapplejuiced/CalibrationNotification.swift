@@ -7,9 +7,11 @@ enum CalibrationNotification: Equatable {
     /// `since` is nil if the start wasn't logged.
     case started(since: Date?)
     case ended
+    /// It started and ended without a notification. `end` is nil if it wasn't logged.
+    case missed(start: Date, end: Date?)
 
     /// Which notification it was, without its details, to remember what was last notified.
-    enum Kind: String {
+    enum Kind: String, Codable {
         case maybeStarted
         case started
         case ended
@@ -27,7 +29,7 @@ enum CalibrationNotification: Equatable {
         switch self {
         case .maybeStarted: .maybeStarted
         case .started: .started
-        case .ended: .ended
+        case .ended, .missed: .ended
         }
     }
 
@@ -60,6 +62,17 @@ enum CalibrationNotification: Equatable {
             Message(
                 title: "Battery calibration ended",
                 body: "macOS is no longer overriding your charge limit to calibrate the battery."
+            )
+        case .missed(let start, let end?):
+            Message(
+                title: "Battery calibrated while you were away",
+                body: (start..<end).formatted(.interval.month().day().hour().minute())
+            )
+        case .missed(let start, end: nil):
+            Message(
+                title: "Battery calibrated while you were away",
+                body: "Started \(start.formatted(.dateTime.month().day().hour().minute())). "
+                    + "macOS didn't log when it ended."
             )
         }
     }

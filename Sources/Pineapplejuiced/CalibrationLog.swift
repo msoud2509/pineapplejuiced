@@ -42,8 +42,9 @@ enum CalibrationLog {
         let isOn: Bool
     }
 
-    /// Where the log entries leave off.
+    /// The log entries, and where they leave off.
     struct Summary: Equatable, Sendable {
+        let entries: [Entry]
         /// The latest logged values, or nil if there were none.
         private(set) var isGauging: Bool?
         private(set) var isOverridden: Bool?
@@ -51,6 +52,7 @@ enum CalibrationLog {
         private(set) var calibratingSince: Date?
 
         init(_ entries: [Entry]) {
+            self.entries = entries
             for entry in entries {
                 switch entry.source {
                 case .gauging: isGauging = entry.isOn

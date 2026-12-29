@@ -8,7 +8,7 @@ import Observation
 @MainActor
 struct CalibrationMonitor {
     let status: CalibrationStatus
-    var notifier = CalibrationNotifier()
+    let notifier: CalibrationNotifier
 
     /// How long to wait before the next timed check.
     static func interval(after result: CalibrationStatus.Result) -> Duration {

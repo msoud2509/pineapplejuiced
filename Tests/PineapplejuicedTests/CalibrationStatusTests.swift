@@ -18,14 +18,17 @@ import Testing
     }
 
     private let fake = FakeSource()
+    private let test = TestDefaults()
+    private let history: CalibrationHistory
     private let status: CalibrationStatus
 
     init() {
+        history = CalibrationHistory(defaults: test.defaults)
         let source = CalibrationSource(
             readSignal: { [fake] in try fake.readSignal() },
             readLogs: { [fake] in try await fake.readLogs($0) }
         )
-        status = CalibrationStatus(source: source, retryDelay: .zero)
+        status = CalibrationStatus(source: source, history: history, retryDelay: .zero)
     }
 
     /// Made-up logs with these latest values, where nil means nothing was logged.
@@ -210,5 +213,59 @@ import Testing
         #expect(!status.isCalibrating)
         #expect(status.lastChecked == nil)
         #expect(status.symbolName == nil)
+    }
+
+    /// The latest logs look the same as before, so only the entries in between show it.
+    @Test func quickCheckSavesACalibrationItMissed() async {
+        await check(flag: false, logs: Self.idleLogs)
+        fake.readLogs = { _ in
+            CalibrationLog.Summary([
+                .init(date: Self.date + 100, source: .gauging, isOn: true),
+                .init(date: Self.date + 101, source: .override, isOn: true),
+                .init(date: Self.date + 200, source: .gauging, isOn: false),
+                .init(date: Self.date + 201, source: .override, isOn: false),
+            ])
+        }
+        #expect(await status.confirmResult())
+        #expect(history.calibrations.map(\.start) == [Self.date + 101])
+        #expect(history.calibrations.map(\.end) == [.logged(Self.date + 201)])
+    }
+
+    @Test func newCalibrationNeedsAFullCheck() async {
+        await check(flag: true, logs: Self.calibrationLogs)
+        fake.readLogs = { _ in
+            CalibrationLog.Summary([
+                .init(date: Self.date + 200, source: .gauging, isOn: false),
+                .init(date: Self.date + 201, source: .override, isOn: false),
+                .init(date: Self.date + 300, source: .gauging, isOn: true),
+                .init(date: Self.date + 301, source: .override, isOn: true),
+            ])
+        }
+        #expect(await !status.confirmResult())
+        #expect(history.calibrations.map(\.start) == [Self.date, Self.date + 301])
+    }
+
+    @Test func failedReadIsSearchedAgain() async {
+        fake.readLogs = { _ in throw LogsUnreadable() }
+        await status.check()
+        #expect(history.lastRead == nil)
+        await check(flag: false, logs: Self.idleLogs)
+        let lastRead = history.lastRead
+        #expect(lastRead != nil)
+        fake.readLogs = { _ in throw LogsUnreadable() }
+        await status.check()
+        #expect(history.lastRead == lastRead)
+    }
+
+    @Test(arguments: [
+        // Days since the last read, and how many days to search
+        (nil, 7), (0, 3), (2, 3), (5, 5), (30, 7),
+    ] as [(Double?, Double)])
+    func searchesSinceTheLastRead(daysAgo: Double?, days: Double) {
+        let day: TimeInterval = 24 * 60 * 60
+        let start = CalibrationStatus.searchStart(
+            lastRead: daysAgo.map { Self.date - $0 * day }, now: Self.date
+        )
+        #expect(abs(start.timeIntervalSince(Self.date - days * day)) <= 60)
     }
 }

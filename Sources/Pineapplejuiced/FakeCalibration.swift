@@ -15,6 +15,7 @@ final class FakeCalibration {
         return defaults
     }()
 
+    private let history = CalibrationHistory(defaults: FakeCalibration.defaults)
     private let delay: Duration
     private let send: (CalibrationNotification) async throws -> Void
     private let flagChanges: AsyncStream<Void>
@@ -36,7 +37,9 @@ final class FakeCalibration {
     /// Starts the fake calibration after the delay, and returns a monitor that sees it.
     func start() -> CalibrationMonitor {
         change(to: true)
-        return CalibrationMonitor(status: CalibrationStatus(source: source), notifier: notifier)
+        return CalibrationMonitor(
+            status: CalibrationStatus(source: source, history: history), notifier: notifier
+        )
     }
 
     private var source: CalibrationSource {
@@ -52,7 +55,7 @@ final class FakeCalibration {
     }
 
     private var notifier: CalibrationNotifier {
-        CalibrationNotifier(defaults: Self.defaults) { notification in
+        CalibrationNotifier(history: history) { notification in
             try await self.send(notification)
             // Waiting for this leaves time to answer the permission prompt.
             if notification.kind == .started { self.change(to: false) }

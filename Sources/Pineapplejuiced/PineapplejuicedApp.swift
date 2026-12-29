@@ -15,7 +15,11 @@ struct PineapplejuicedApp: App {
         #if DEBUG
         if FakeCalibration.isRequested { return FakeCalibration().start() }
         #endif
-        return CalibrationMonitor(status: CalibrationStatus())
+        let history = CalibrationHistory()
+        return CalibrationMonitor(
+            status: CalibrationStatus(history: history),
+            notifier: CalibrationNotifier(history: history)
+        )
     }
 
     var body: some Scene {

@@ -28,4 +28,14 @@ import Testing
         let message = CalibrationNotification.started(since: nil).message(sentAt: Self.start)
         #expect(message.title == "Battery is calibrating")
     }
+
+    @Test func missedCalibrationSaysWhatIsKnown() {
+        let end = Self.start + 8 * 60 * 60
+        let known = CalibrationNotification.missed(start: Self.start, end: end).message(sentAt: end)
+        let unknown = CalibrationNotification.missed(start: Self.start, end: nil).message(sentAt: end)
+        #expect(known.title == "Battery calibrated while you were away")
+        #expect(known.body.contains(end.formatted(.dateTime.hour().minute())))
+        #expect(unknown.body.contains(Self.start.formatted(.dateTime.month().day().hour().minute())))
+        #expect(unknown.body.contains("didn't log when it ended"))
+    }
 }

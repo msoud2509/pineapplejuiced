@@ -6,6 +6,8 @@
 
 A lightweight macOS app that checks in the background if the battery is overriding its charge limit to calibrate, and notifies you when a calibration starts and ends.
 
+It also tells you about calibrations it missed while your Mac was asleep or the app was closed, as long as macOS still has the logs (up to 7 days back).
+
 # App Installation Steps
 **Requires:** macOS 26 or later on Apple Silicon (M1 or newer), and an admin account
 
