@@ -21,7 +21,7 @@ Without an admin account, the app can't read the macOS logs that confirm a calib
 4. MacOS will not allow you to open it, must go to "System Settings" > "Privacy & Security", then click on "Open Anyway" for PineappleJuiced.
 ![Open Anyway button in Privacy & Security settings](docs/images/install-2-open-anyway.png)
 
-5. Allow notifications when asked, to be told when a calibration starts and ends
+5. Allow notifications when asked, to be notified when a calibration starts and ends
 
 # Developer Usage
 ```shell
