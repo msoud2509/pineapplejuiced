@@ -144,6 +144,25 @@ import Testing
         #expect(history.calibrations.first?.notified == nil)
     }
 
+    @Test func resumingDoesNotRepeatTheStart() throws {
+        history.add(Self.start, readAt: .now)
+        history.markNotified(.started, id: try #require(history.calibrations.first).id)
+        let paused = Self.start + [Self.gauging(200, false)]
+        history.add(paused, readAt: .now)
+
+        history.add(paused + [Self.gauging(203, true)], readAt: .now)
+        #expect(periods == [Period(start: Self.at(100))])
+        #expect(history.calibrations.first?.notified == .started)
+    }
+
+    /// The missing "override off" shouldn't let a much later request bring it back.
+    @Test func calibrationDoesNotResumeDaysLater() {
+        let ended = Self.start + [Self.gauging(200, false)]
+        history.add(ended, readAt: .now)
+        history.add(ended + [Self.gauging(200_000, true)], readAt: .now)
+        #expect(periods == [Period(start: Self.at(100), end: .notLogged(by: Self.at(200)))])
+    }
+
     /// If only the real end is deleted, the earlier pause shouldn't bring it back.
     @Test func endedCalibrationDoesNotResumeFromOldLogs() {
         let resumed = Self.start + [Self.gauging(200, false), Self.gauging(500, true)]

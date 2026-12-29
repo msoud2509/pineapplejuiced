@@ -50,8 +50,8 @@ final class CalibrationHistory {
     /// How long after battery gauging changes that the override changing is still the same event.
     /// Later, it can be macOS logging the same value again, such as after a restart.
     private static let overrideLogDelay: TimeInterval = 60
-    /// If the override turns on this long after a calibration started, it's for another one.
-    /// Before that, it can be macOS logging it again after a restart.
+    /// Anything that turns on this long after a calibration started is for another one.
+    /// Before that, it can be a pause, or macOS logging the override again after a restart.
     private static let maxDuration: TimeInterval = 24 * 60 * 60
 
     private let defaults: UserDefaults
@@ -135,8 +135,10 @@ final class CalibrationHistory {
             guard case .notLogged(let by) = saved.calibrations[index].end else { continue }
             if let resumed, resumed > by {
                 saved.calibrations[index].end = calibration.end
-                // It was only paused, so its start is worth notifying about again.
-                if calibration.end == nil { saved.calibrations[index].notified = nil }
+                // "Ended" was sent during a pause, so its start is worth notifying about again.
+                if calibration.end == nil, saved.calibrations[index].notified == .ended {
+                    saved.calibrations[index].notified = nil
+                }
             } else if case .logged = calibration.end {
                 saved.calibrations[index].end = calibration.end
             }
@@ -173,7 +175,8 @@ final class CalibrationHistory {
             switch (entry.source, entry.isOn) {
             case (.gauging, true):
                 isGauging = true
-                if let last, !isOngoing, paused != nil {
+                if let last, !isOngoing, paused != nil,
+                   entry.date.timeIntervalSince(found[last].calibration.knownSince) <= maxDuration {
                     found[last].calibration.end = nil
                     found[last].resumed = entry.date
                     isOverridden = true

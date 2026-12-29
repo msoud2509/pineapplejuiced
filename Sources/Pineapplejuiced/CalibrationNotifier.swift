@@ -16,8 +16,9 @@ struct CalibrationNotifier {
         ? nil : UNUserNotificationCenter.current()
 
     /// What to notify about, or nil if nothing changed or the result isn't certain.
+    /// `isLatest` is false if a newer calibration has started, so this one is surely over.
     static func notification(
-        for calibration: Calibration, result: CalibrationStatus.Result
+        for calibration: Calibration, isLatest: Bool = true, result: CalibrationStatus.Result
     ) -> CalibrationNotification? {
         switch (calibration.end, calibration.notified, result) {
         // The logs may still be coming in.
@@ -27,6 +28,8 @@ struct CalibrationNotifier {
         // The flag can turn off just before the logs do, so this says nothing after a sure start.
         case (nil, nil, .maybeCalibrating): .maybeStarted
         case (nil, _, _): nil
+        // The logs say it ended, but the flag doesn't agree or couldn't be read.
+        case (_?, _, .unsure) where isLatest, (_?, _, .failed) where isLatest: nil
         case (_?, .started, _), (_?, .maybeStarted, _): .ended
         case (let end?, nil, _):
             calibration.start.map { start in
@@ -42,8 +45,11 @@ struct CalibrationNotifier {
     }
 
     func update(for result: CalibrationStatus.Result) async {
-        for calibration in history.calibrations {
-            guard let notification = Self.notification(for: calibration, result: result) else { continue }
+        let calibrations = history.calibrations
+        for calibration in calibrations {
+            guard let notification = Self.notification(
+                for: calibration, isLatest: calibration.id == calibrations.last?.id, result: result
+            ) else { continue }
             do {
                 try await send(notification)
             } catch {

@@ -51,6 +51,9 @@ import Testing
         (nil, .started, .unsure(.onlyLogsAreOn), nil),
         (nil, .started, .failed("error"), nil),
         (.logged(end), .started, .checking(flagIsOn: false), nil),
+        (.logged(end), .started, .unsure(.onlyFlagIsOn), nil),
+        (.logged(end), .started, .failed("error"), nil),
+        (.logged(end), nil, .unsure(.onlyFlagIsOn), nil),
         (.logged(end), .started, .notCalibrating(.agrees), .ended),
         (.logged(end), .maybeStarted, .otherFullCharge, .ended),
         (.logged(end), .ended, .notCalibrating(.agrees), nil),
@@ -88,6 +91,27 @@ import Testing
         history.add(Self.logs(Self.end, isOn: false) + Self.logs(next, isOn: true), readAt: .now)
         await update(.calibrating(since: next))
         #expect(sentNotifications == [.started(since: Self.start), .ended, .started(since: next)])
+    }
+
+    @Test func unconfirmedEndIsSentOnceItIsClear() async {
+        history.add(Self.logs(Self.start, isOn: true), readAt: .now)
+        await update(.calibrating(since: Self.start))
+        history.add(Self.logs(Self.end, isOn: false), readAt: .now)
+        await update(.unsure(.onlyFlagIsOn), .failed("error"))
+        #expect(sent == [.started])
+        await update(.notCalibrating(.agrees))
+        #expect(sent == [.started, .ended])
+    }
+
+    /// The next calibration shows that the last one is over, whatever the result is now.
+    @Test func newerCalibrationConfirmsTheLastEnd() async {
+        history.add(Self.logs(Self.start, isOn: true), readAt: .now)
+        await update(.calibrating(since: Self.start))
+        history.add(
+            Self.logs(Self.end, isOn: false) + Self.logs(Self.end + 60, isOn: true), readAt: .now
+        )
+        await update(.unsure(.onlyLogsAreOn))
+        #expect(sent == [.started, .ended])
     }
 
     @Test func blockedMissedCalibrationIsNotRetried() async {
