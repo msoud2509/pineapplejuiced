@@ -51,6 +51,9 @@ import Testing
         (nil, .started, .unsure(.onlyLogsAreOn), nil),
         (nil, .started, .failed("error"), nil),
         (.logged(end), .started, .checking(flagIsOn: false), nil),
+        // The flag is off and gauging stopped, so only the "override off" log is missing
+        (.notLogged(by: end), .started, .unsure(.onlyLogsAreOn), .ended),
+        (.notLogged(by: end), nil, .unsure(.onlyLogsAreOn), .missed(start: start, end: nil)),
         (.logged(end), .started, .unsure(.onlyFlagIsOn), nil),
         (.logged(end), .started, .failed("error"), nil),
         (.logged(end), nil, .unsure(.onlyFlagIsOn), nil),
@@ -128,7 +131,7 @@ import Testing
         history.add(
             Self.logs(Self.end, isOn: false) + Self.logs(Self.end + 60, isOn: true), readAt: .now
         )
-        await update(.unsure(.onlyLogsAreOn))
+        await update(.unsure(.onlyFlagIsOn))
         #expect(sent == [.started, .ended])
     }
 

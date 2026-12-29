@@ -28,8 +28,10 @@ struct CalibrationNotifier {
         // The flag can turn off just before the logs do, so this says nothing after a sure start.
         case (nil, nil, .maybeCalibrating): .maybeStarted
         case (nil, _, _): nil
-        // The logs say it ended, but the flag doesn't agree or couldn't be read.
-        case (_?, _, .unsure) where isLatest, (_?, _, .failed) where isLatest: nil
+        // The logs say it ended, but the flag doesn't agree or couldn't be read. With only the logs
+        // on, the flag does agree, and just the log of the override turning off is missing.
+        case (_?, _, .unsure(let doubt)) where isLatest && doubt != .onlyLogsAreOn: nil
+        case (_?, _, .failed) where isLatest: nil
         case (_?, .started, _), (_?, .maybeStarted, _): .ended
         case (let end?, nil, _):
             calibration.start.map { start in
