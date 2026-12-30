@@ -4,7 +4,9 @@
 
 </div>
 
-A lightweight macOS app that checks in the background if the battery is overriding its charge limit to calibrate, and notifies you when a calibration starts and ends.
+A lightweight macOS app that continously monitors whether the battery is overriding its charge limit to calibrate battery measurement, and notifies you when a calibration starts and ends.
+
+For more information on how to track macOS battery calibration, see [macOS Battery Calibration](docs/macOSBatteryCalibration.md).
 
 # App Installation Steps
 **Requires:** macOS 26 or later on Apple Silicon (M1 or newer), and an admin account
